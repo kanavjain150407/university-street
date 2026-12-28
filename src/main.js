@@ -7,6 +7,10 @@ import { buildWalkways } from './walkways.js';
 import { buildBuildings, buildingMaterial } from './buildings.js';
 import { buildPlants } from './plants.js';
 import { buildStreet } from './landmarks/street.js';
+import { buildEntrances } from './entrances.js';
+import { createRouter } from './route.js';
+import { createGuide } from './guide.js';
+import * as knowles from './landmarks/knowles.js';
 import * as mainBuilding from './landmarks/mainbuilding.js';
 import { paintGround } from './ground.js';
 import { buildTrees } from './trees.js';
@@ -43,7 +47,7 @@ async function start() {
   if (!practice) try { [data, land] = await Promise.all([get('data/hku.osm.json'), get('data/hku.landsd.json')]); } catch (e) { if (e.status !== 404) throw e; practice = true; }
   if (practice) { [data, land] = await Promise.all([get('data/practice.osm.json'), get('data/practice.landsd.json')]); $('practice').hidden = false; }
   await bar(0.25, 'Shaping the hill');
-  if (!practice) for (const w of FIX.EXTRA_WALKS) land.net.push({ k: 'walk', in: 1, n: w.n, p: [...w.p] });
+  if (!practice) for (const w of FIX.EXTRA_WALKS) land.net.push({ k: 'walk', in: w.in ?? 1, w: w.w, n: w.n, p: [...w.p] });
   // put sea level at the middle of the map: every height in the data moves by the same amount
   const T = land.terrain, zero = T.h[(T.nz >> 1) * T.nx + (T.nx >> 1)]; T.h = T.h.map(v => v - zero); for (const s of land.net) for (let i = 1; i < s.p.length; i += 3) s.p[i] -= zero; for (const k in land.heights) land.heights[k] = land.heights[k].map(v => v - zero);
   for (const b of data.buildings) if (land.outlines?.[b.id]) b.rings = land.outlines[b.id]; // surveyed outlines, where the map's is off
@@ -61,7 +65,8 @@ async function start() {
   await bar(0.45, 'Putting up the buildings');
   const facade = buildingMaterial(), buildings = buildBuildings(data, land, terrainAt, ways.openingsIn, new Set(Object.keys(MARKS)), FIX.BUILDINGS, facade); scene.add(buildings.group);
   const palms = [], shrubs = [], solid = (id, s) => { const r = s.rings[0], xs = r.map(p => p[0]), zs = r.map(p => p[1]); buildings.grid.add({ id, rings: s.rings, base: s.y0, foot: s.y0, top: s.y1, small: true }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)); }; for (const id in MARKS) { const m = MARKS[id].build(zero, facade); scene.add(m.group); palms.push(...m.palms); shrubs.push(...m.shrubs); for (const s of m.solids) solid(id + ' part', s); }
-  if (!practice) { const s = buildStreet(FIX.STREET, ways, terrainAt, zero); scene.add(s.group); shrubs.push(...s.shrubs); s.solids.forEach(q => solid('bench', q)); }
+  if (!practice) { const s = buildStreet(FIX.STREET, ways, terrainAt, zero); scene.add(s.group); shrubs.push(...s.shrubs); s.solids.forEach(q => solid('bench', q)); const kn = buildings.records.find(b => b.id === knowles.id); if (kn) scene.add(knowles.dress(kn, 81 - zero)); }
+  buildings.inside = (b, x, z) => inside(b.rings, x, z);
   await bar(0.6, 'Painting the ground');
   const ground = paintGround(data, field, ways, pads, MOBILE ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize), practice ? null : FIX.HEART); const hill = buildTerrain(field, ground.tex, ground.core); scene.add(hill);
   await bar(0.72, 'Planting trees');
@@ -113,12 +118,16 @@ async function start() {
   const opt = (id, val, f) => { const e = $(id); if (e.type === 'checkbox') e.checked = val; else e.value = val; e.oninput = () => { f(e.type === 'checkbox' ? e.checked : e.type === 'range' ? +e.value : e.value); keep(); }; };
   opt('s-quality', settings.quality, v => { settings.quality = v; preset = v === 'auto' ? (MOBILE ? 'medium' : 'high') : v; scale = 1; env.setShadowSize(quality().shadow); resize(); });
   opt('s-sens', settings.sensitivity, v => { settings.sensitivity = v; }); opt('s-invert', settings.invertY, v => { settings.invertY = v; }); opt('s-weather', env.state.weather, v => { settings.weather = env.state.weather = v; }); opt('s-hour', settings.hour, v => { settings.hour = env.state.hour = v; }); opt('s-flow', settings.flow, v => { settings.flow = v; env.state.speed = v ? 1 / 60 : 0; });
-  const openers = { map: () => { show('p-map'); map.open(); }, settings: () => { $('s-hour').value = env.state.hour; show('p-settings'); }, credits: () => show('p-credits'), report: openReport };
+  // ---- doors, the way to places, guided walks
+  const doors = buildEntrances({ buildings, ways, doors: data.doors, terrainAt, box: practice ? [-1e4, -1e4, 1e4, 1e4] : [-440, -290, 270, 130], skip: new Set(Object.keys(MARKS)) }); scene.add(doors.group);
+  const router = createRouter(ways, zero), home = { x: player.pos.x, y: player.pos.y, z: player.pos.z };
+  const guide = createGuide({ scene, router, ways, buildings, player, exits, zero, toast, hide: () => { if (panel) hide(); }, liftNames: s => s.names || FIX.LIFTS[ways.shafts.indexOf(s)] || [], travel: q => { const R = router.find(home, q.b ? { rec: buildings.records.find(b => b.id === q.b) } : { x: q.at[0], z: q.at[1], y: q.at[2] === undefined ? undefined : q.at[2] - zero }); if (R) { const e = R.path.at(-1).p; player.place(e[0], e[2], e[1]); } } });
+  const openers = { guide: () => show('p-guide'), map: () => { show('p-map'); map.open(); }, settings: () => { $('s-hour').value = env.state.hour; show('p-settings'); }, credits: () => show('p-credits'), report: openReport };
   const use = () => { if (lift) openLift(); };
 
   // ---- keys, mouse, touch
   addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '') && e.code !== 'Escape') return; if (e.code === 'Escape' && panel) return hide(); if (state !== 'play' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (panel) { if (e.code === 'KeyM' && panel === 'p-map') hide(); return; } const k = { KeyM: openers.map, KeyR: openers.report, KeyE: use, KeyO: openers.settings, KeyC: openers.credits, KeyT: () => { env.state.hour = Math.floor(env.state.hour + 2) % 24; toast(`${env.state.hour}:00`); }, KeyK: () => { const l = Object.keys(WEATHER); settings.weather = env.state.weather = l[(l.indexOf(env.state.weather) + 1) % l.length]; $('s-weather').value = settings.weather; keep(); toast({ hazy: 'Hazy', clear: 'Clear', overcast: 'Overcast', rain: 'Rain', storm: 'Typhoon signal' }[settings.weather]); } }[e.code]; if (k) { e.preventDefault(); k(); } });
+    if (panel) { if (e.code === 'KeyM' && panel === 'p-map') hide(); return; } const k = { KeyG: openers.guide, KeyN: guide.next, KeyX: guide.stop, KeyM: openers.map, KeyR: openers.report, KeyE: use, KeyO: openers.settings, KeyC: openers.credits, KeyT: () => { env.state.hour = Math.floor(env.state.hour + 2) % 24; toast(`${env.state.hour}:00`); }, KeyK: () => { const l = Object.keys(WEATHER); settings.weather = env.state.weather = l[(l.indexOf(env.state.weather) + 1) % l.length]; $('s-weather').value = settings.weather; keep(); toast({ hazy: 'Hazy', clear: 'Clear', overcast: 'Overcast', rain: 'Rain', storm: 'Typhoon signal' }[settings.weather]); } }[e.code]; if (k) { e.preventDefault(); k(); } });
   canvas.addEventListener('click', () => { if (state === 'play' && !panel) lock(); });
   if (!lockable || MOBILE) { let id = null, x = 0, y = 0; canvas.addEventListener('pointerdown', e => { if (id === null && state === 'play') { id = e.pointerId; x = e.clientX; y = e.clientY; canvas.setPointerCapture(id); } }); canvas.addEventListener('pointermove', e => { if (e.pointerId === id) { player.addLook((e.clientX - x) * 1.7, (e.clientY - y) * 1.7); x = e.clientX; y = e.clientY; } }); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { if (e.pointerId === id) id = null; }); }
   if (MOBILE) { document.body.classList.add('touch'); const s = $('stick'), k = $('knob'); let id = null; const mv = e => { const b = s.getBoundingClientRect(), RR = b.width / 2; let dx = e.clientX - b.left - RR, dy = e.clientY - b.top - RR; const d = Math.hypot(dx, dy); player.input.run = d > RR * 1.25; if (d > RR) { dx *= RR / d; dy *= RR / d; } k.style.transform = `translate(${dx}px, ${dy}px)`; player.input.mx = dx / RR; player.input.mz = dy / RR; };
@@ -136,11 +145,11 @@ async function start() {
     else player.update(dt);
     env.update(dt, camera.position); trees.update(camera.position, quality().far); signs.update(camera.position); for (const e of exits) e.sign.rotation.y = Math.atan2(camera.position.x - e.at[0], camera.position.z - e.at[1]);
     env.renderShadow(scene, state === 'title' ? new THREE.Vector3(from.p[0], from.y, from.p[1]) : player.pos); renderer.render(scene, camera);
-    if (state === 'play' && ++tick % 3 === 0) hud();
+    if (state === 'play') guide.update(dt); if (state === 'play' && ++tick % 3 === 0) hud();
   }
   function loop(now) { requestAnimationFrame(loop); if (window.toolkit?.hold) return; const ms = now - last; last = now; frame(Math.min(0.05, ms / 1000));
     if (settings.quality === 'auto' && ms < 250) { slow += ms; if (++frames === 45) { const a = slow / 45, goal = MOBILE ? 30 : 17.5; slow = frames = 0; const was = scale; if (a > goal * 1.12) scale = Math.max(0.55, scale * 0.9); else if (a < goal * 0.75) scale = Math.min(1, scale * 1.06); if (was === 0.55 && a > goal * 1.25 && preset !== 'low') { preset = preset === 'high' ? 'medium' : 'low'; scale = 1; env.setShadowSize(quality().shadow); } if (scale !== was) resize(); } } }
-  window.toolkit = { scene, camera, renderer, player, ways, buildings, env, world, exits, trees, frame, get state() { return state; }, near, hold: Q.has('hold'), go: (x, z, y = null, yaw = null) => player.place(...open(x, z, y), yaw), zero, info: { practice, buildings: buildings.records.length, pieces: ways.pieces.length, lifts: ways.shafts.length, trees: trees.stats.trees } };
+  window.toolkit = { guide, router, doors, scene, camera, renderer, player, ways, buildings, env, world, exits, trees, frame, get state() { return state; }, near, hold: Q.has('hold'), go: (x, z, y = null, yaw = null) => player.place(...open(x, z, y), yaw), zero, info: { practice, buildings: buildings.records.length, pieces: ways.pieces.length, lifts: ways.shafts.length, trees: trees.stats.trees } };
   await bar(0.95, 'Nearly there'); frame(0.016); await bar(1, practice ? 'Practice hill ready' : 'Ready'); $('play').hidden = false; $('play').focus({ preventScroll: true }); $('loading').classList.add('done'); requestAnimationFrame(loop); if (Q.has('play')) $('play').click();
 }
 start().catch(e => { console.error(e); fail(`Something went wrong while loading: ${e.message}`); });

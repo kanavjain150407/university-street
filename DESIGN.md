@@ -43,3 +43,11 @@ Fact cards with sources, photo spots, "find these five", lore. Kept in the brows
 - `street.js`: University Street, along the line given in `STREET` (`src/overrides.js`). Fronts and notice boards in the covered passages are generic, not a record of what is really there.
 
 Google Maps and Street View are not a source. Google's terms do not allow building 3D models from them.
+- `knowles.js`: the white frame around the Knowles Building, from Commons photos of two sides. The other two sides are assumed.
+
+## Guide and entrances
+
+- `src/route.js` turns the walkways and lifts into a network and finds the cheapest way; "avoid stairs and escalators" leaves those out.
+- `src/walks.js` lists the guided walks, each with the HKU page its stops come from. Add one there.
+- `src/entrances.js` puts a doorway wherever a surveyed walkway goes through a wall, and closed doors at entrances marked on OpenStreetMap. The door design is generic.
+- `EXTRA_LIFTS` and `EXTRA_WALKS` in `src/overrides.js` join parts of campus the survey leaves apart. That the links exist mostly comes from HKU Estates' list of accessible routes; their exact position is a guess until someone checks.

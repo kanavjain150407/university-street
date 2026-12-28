@@ -36,6 +36,7 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
 #p-map .sheet { width: min(1100px, 100%); height: 100%; display: flex; flex-direction: column; padding: 16px; } #bigmap { flex: 1; min-height: 0; width: 100%; border-radius: 10px; touch-action: none; cursor: pointer; } #p-map .row { margin-top: 12px; align-items: center; justify-content: space-between; min-height: 0; }
 @media (max-width: 560px) { #legal { max-width: calc(100vw - 24px); font-size: 10.5px; } .sheet { padding: 20px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#guide{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);width:min(380px,calc(100vw - 32px));background:#fffdf6;color:#1c2b28;border-radius:14px;padding:12px 16px;box-shadow:0 6px 24px #0004;pointer-events:auto}#guide b{display:block;font-size:17px}#guide p{margin:2px 0 4px;font-size:15px}#guide div{display:flex;gap:8px;margin-top:8px}#guide .btn{padding:8px 14px}#guide,#guide *{pointer-events:auto}#guide kbd{background:#143d3622;color:inherit}#guide #g-next kbd{background:#ffffff33}.touch #guide kbd{display:none}#guide .quiet{color:#143d36;border:1px solid #143d3655}#p-guide select{flex:1;min-width:0;max-width:260px}#p-guide label{white-space:nowrap}#p-guide h2+label{margin-top:4px}.touch #guide{bottom:auto;top:62px;left:12px;transform:none;width:min(300px,calc(100vw - 180px))}.walk{border-top:1px solid #0002;padding:12px 0}.walk b,.walk a{display:block}.walk p{margin:2px 0}.walk .btn{margin-top:8px}
 </style>
 </head>
 <body>
@@ -43,9 +44,10 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
 <div id="hud" hidden>
   <div id="place" aria-live="polite"></div><div id="cross"></div>
   <canvas id="mini" aria-hidden="true"></canvas><button id="minib" data-open="map" aria-label="Open the map"></button>
-  <div id="tools"><button class="tool" data-open="map"><kbd>M</kbd>Map</button><button class="tool" data-open="report"><kbd>R</kbd>Report</button><button class="tool" data-open="settings"><kbd>O</kbd>Settings</button></div>
+  <div id="tools"><button class="tool" data-open="map"><kbd>M</kbd>Map</button><button class="tool" data-open="guide"><kbd>G</kbd>Guide</button><button class="tool" data-open="report"><kbd>R</kbd>Report</button><button class="tool" data-open="settings"><kbd>O</kbd>Settings</button></div>
   <button id="prompt" class="btn" hidden><kbd style="background:#143d3622">E</kbd>Take the lift</button>
   <div id="stick"><div id="knob"></div></div><button id="t-jump" class="btn">Jump</button>
+  <div id="guide" hidden><span id="g-count" class="fine"></span><b id="g-name"></b><p id="g-step" role="status"></p><span id="g-left" class="fine"></span><div><button id="g-next" class="btn"><kbd>N</kbd> Next stop</button><button id="g-end" class="btn quiet"><kbd>X</kbd> <span>End</span></button></div></div>
   <div id="toasts" role="status"></div>
   <div id="legal">Unofficial fan project, not affiliated with or endorsed by HKU · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Lands Department, HKSAR</div>
 </div>
@@ -57,6 +59,10 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
   <p class="legal">Unofficial fan project, not affiliated with or endorsed by HKU. Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Terrain and levels: Lands Department, HKSAR Government.</p>
 </div>
 <div id="p-map" class="panel" hidden><div class="sheet" role="dialog" aria-label="Map"><canvas id="bigmap"></canvas><div class="row"><span class="fine">Click a place to go there. Drag to move, scroll or pinch to zoom.</span><button class="btn" data-close>Close</button></div></div></div>
+<div id="p-guide" class="panel" hidden><div class="sheet" role="dialog" aria-label="Guide"><h2>Where to?</h2>
+  <label>Take me to<select id="g-to"></select></label><label>Avoid stairs and escalators<input id="g-free" type="checkbox"></label><button id="g-go" class="btn">Show me the way</button>
+  <h2 style="margin-top:22px">Guided walks</h2><p class="fine">Based on walking guides by HKU offices. Starting one takes you to its first stop.</p><div id="g-walks"></div>
+  <p class="fine">Routes come from survey data and can be wrong or out of date. If you need a step-free route on the real campus, check with <a href="https://www.estates.hku.hk/campus-information/campus-accessibility" target="_blank" rel="noopener">HKU Estates</a>.</p><button class="btn quiet" data-close>Close</button></div></div>
 <div id="p-lift" class="panel" hidden><div class="sheet" role="dialog" aria-label="Lift"><h2>Which level?</h2><div id="stops"></div><button class="btn quiet" data-close>Stay here</button></div></div>
 <div id="p-report" class="panel" hidden style="place-items:end center"><div class="sheet" role="dialog" aria-label="Report something wrong"><h2>What is wrong here?</h2><p><b id="r-name"></b><br><span id="r-id" class="fine"></span></p><textarea id="r-what" maxlength="400" aria-label="What is wrong" placeholder="The entrance is on the other side"></textarea><p id="r-note" class="fine" style="margin-top:10px" role="status"></p><div class="row" style="margin-top:0"><button id="r-send" class="btn"></button><button class="btn quiet" data-close>Cancel</button><button id="r-all" class="btn quiet" hidden></button></div></div></div>
 <div id="p-settings" class="panel" hidden><div class="sheet" role="dialog" aria-label="Settings"><h2>Settings</h2>
@@ -64,12 +70,13 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
   <label>Weather<select id="s-weather"><option value="hazy">Hazy</option><option value="clear">Clear</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="storm">Typhoon signal</option></select></label>
   <label>Time of day<input id="s-hour" type="range" min="0" max="23.9" step="0.1"></label><label>Let time pass<input id="s-flow" type="checkbox"></label>
   <label>Look speed<input id="s-sens" type="range" min="0.3" max="2.5" step="0.1"></label><label>Invert up and down<input id="s-invert" type="checkbox"></label>
-  <p class="fine" style="margin-top:14px">WASD or arrows walk · Shift runs · Space jumps · mouse looks · wheel zooms · E lift · M map · R report · T time · K weather</p>
+  <p class="fine" style="margin-top:14px">WASD or arrows walk · Shift runs · Space jumps · mouse looks · wheel zooms · E lift · M map · G guide · R report · T time · K weather</p>
   <button class="btn" data-close>Done</button> <button class="btn quiet" data-open="credits">Credits</button></div></div>
 <div id="p-credits" class="panel" hidden><div class="sheet" role="dialog" aria-label="Credits"><h2>Credits</h2>
   <p><b data-name></b> is an unofficial fan project, not affiliated with or endorsed by the University of Hong Kong.</p>
   <p><b>Map.</b> Footprints, paths and planting <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>, available under the Open Database Licence. The baked file <a href="data/hku.osm.json">hku.osm.json</a> is under the same licence.</p>
   <p><b>Terrain, walkway levels and roof heights.</b> The Lands Department, Government of the Hong Kong SAR, via <a href="https://data.gov.hk/en/terms-and-conditions" target="_blank" rel="noopener">DATA.GOV.HK</a>, which owns the intellectual property in that data. It has been simplified and fitted to the paths here.</p>
+  <p><b>Lifts, entrances and guided walks.</b> Which floors the lifts join and which walks are offered come from pages by HKU Estates Office, the Department of Art History, the HKU Campus Tour, HKU Alumni Day and Heritage Fiesta 2019, each linked in the guide. The wording, positions and lines on the ground are ours, and so are the mistakes.</p>
   <p><b>Code.</b> <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> and the campus toolkit from <a href="https://stanfordsimulator.com" target="_blank" rel="noopener">stanfordsimulator.com</a>, by way of <a href="https://github.com/rspanu27/delft-simulator" target="_blank" rel="noopener">Delft Simulator</a> (all MIT).</p>
   <p><b>Photos.</b> None yet. They arrive with the building interiors, each with its photographer and date.</p><button class="btn" data-close>Close</button></div></div>
 <div id="fade"></div>

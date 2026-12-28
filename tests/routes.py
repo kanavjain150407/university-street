@@ -27,6 +27,10 @@ try:
             print(Counter((q[0], q[1]) for q in r['bad']).most_common(12)); [print('   ', q) for q in r['bad'][::max(1, len(r['bad']) // 25)]]
         for n, p in list(PLACES.items()) + [('Bonham Road (East Gate side)', (120, -270)), ('Pok Fu Lam Road by the lift', (-112, -130, 54.4))]:
             w = way(*p); g = pg.evaluate(GO, w); ok = len(g['bad']) == 0; fails += not ok; print('ok  ' if ok else 'FAIL', f"A2 to {n}: {len(w) * 2} m, {g['secs']} s", 'stuck at' if g['bad'] else '', g['bad'][:4])
+        w = pg.evaluate("""() => { const k = toolkit, recs = new Map(k.buildings.records.map(b => [b.id, b])), g = s => s.b ? { rec: recs.get(s.b) } : { x: s.at[0], z: s.at[1], y: s.at[2] - k.zero }, out = []; for (const w of k.guide.WALKS) { let from = { x: -109, y: 91 - k.zero, z: -100 }, m = 0, steps = 0, lost = []; w.stops.forEach((s, i) => { const R = k.router.find(from, g(s), i ? w.stepFree : false); if (!R) return lost.push(s.name); const e = R.path.at(-1).p; from = { x: e[0], y: e[1], z: e[2] }; if (i) { m += R.len; if (w.stepFree) steps += R.path.filter(q => /steps|escalator/.test(q.k)).length; } }); out.push([w.name, Math.round(m), steps, lost]); }
+          const none = [...document.querySelectorAll('#g-to option')].filter(o => !o.value.startsWith('exit') && !k.router.find({ x: -109, y: 91 - k.zero, z: -100 }, { rec: recs.get(o.value) })).map(o => o.textContent); return { out, none, places: document.querySelectorAll('#g-to option').length }; }""")
+        for n, m, st, lost in w['out']: ok = not lost and not st and m < 1500; fails += not ok; print('ok  ' if ok else 'FAIL', f'guided walk "{n}": {m} m', lost or '')
+        ok = not w['none']; fails += not ok; print('ok  ' if ok else 'FAIL', f"the guide knows a way to all {w['places']} places", w['none'])
         if errs: fails += 1; print('FAIL errors', errs[:3])
         if out:
             shots = {'c_start': None, 'c_main': (75, -262, None, 'Main Building'), 'c_podium': (-300, -95, 91, '賽馬會教學樓'), 'c_street': (-190, -104, 91, None), 'c_sys': (40, -95, 81, 'Main Library'), 'c_road': (-130, -165, None, None)}
