@@ -20,7 +20,7 @@ try:
         r = w(-60, -30, L(53.2), -60, 30.5, 40); check('the lower bridge stays below it', abs(r[1] - L(53.2)) < .2 and abs(r[2] - 30.5) < 1, r)
         r = w(-30, 26, L(53.2), -22, 26, 20); check('up the stairs', abs(r[1] - L(58)) < .3, r)
         r = w(-22, 26, L(58), -30, 26, 20); check('and down again', abs(r[1] - L(53.2)) < .3, r)
-        r = pg.evaluate('() => { const p = toolkit.player; p.place(25, 26.5, %f); p.input.mz = 0; for (let i = 0; i < 1500; i++) p.update(1/60); return p.pos.toArray(); }' % L(53.4)); check('the escalator carries you up', abs(r[1] - L(58)) < .5, r)
+        r = pg.evaluate('() => { const p = toolkit.player; p.place(27, 26.5, %f); p.input.mz = 0; for (let i = 0; i < 1500; i++) p.update(1/60); return p.pos.toArray(); }' % L(54.6)); check('the escalator carries you up', abs(r[1] - L(58)) < .5, r)
         r = w(10, 30, L(58), 10, 62, 25); check('through the wall into Long Hall', abs(r[2] - 62) < 1 and abs(r[1] - L(58)) < .3, r)
         r = w(-10, 30, L(58), -10, 62, 12); check('but not through its wall elsewhere', r[2] < 49.5, r)
         r = w(75, 30, L(58), 75, 84, 40); check('through East Library and out on the hill', abs(r[2] - 84) < 1.5, r)

@@ -4,14 +4,15 @@ An unofficial, walkable 3D model of the University of Hong Kong's main campus, i
 
 **Unofficial fan project, not affiliated with or endorsed by HKU.** No HKU seal or logo is used.
 
-> **Status: phase 1, engine done, real map not baked yet.** Until `tools/bake.py` has been run, the page shows a made-up
-> practice hill (not HKU) that has one of everything hard about a stacked campus.
+> **Status: phase 1.** The real campus is walkable, from MTR exit A2 to the Main Building, the Library, Centennial Campus and
+> up to Eliot Hall, on surveyed levels. Buildings are plain shapes with the right footprint and height; most colours and all
+> windows are guesses. Interiors come next.
 
 ## Run it
 
 ```sh
-python3 tools/bake.py     # once: downloads and bakes the real campus into data/ (nothing to install, about 5 minutes)
 python3 tools/serve.py    # then open http://localhost:5391
+python3 tools/bake.py     # only to refresh the map data: downloads and bakes it again
 ```
 
 `?practice` in the address always shows the practice hill. Controls: WASD or arrows, Shift runs, Space jumps, mouse looks,
@@ -30,7 +31,8 @@ Plain ES modules and three.js, no build step and no server. `DESIGN.md` has the 
 | `src/report.js` | The "something is wrong here" button |
 | `src/overrides.js` | **Corrections go here**: names, colours, heights, widths |
 
-Tests: `python3 tests/test_bake.py`, and `python3 tests/walk.py` (needs `pip install playwright && playwright install chromium`).
+Tests: `python3 tests/test_bake.py`; `python3 tests/walk.py` (practice hill) and `python3 tests/routes.py` (real campus routes) need
+`pip install playwright && playwright install chromium`.
 
 ## Reports
 

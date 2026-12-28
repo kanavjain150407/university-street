@@ -122,6 +122,11 @@ function rooftop(B, rings, top, id) {
 }
 
 
+// Hong Kong names come as one string in two languages. The signs show both; the map and the banner use the English one.
+const CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g, SMALLS = /\b(Of|The|And|For|In)\b/g;
+const english = n => { if (!n) return n; const e = n.replace(CJK, ' ').replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').trim(); if (!/[A-Za-z]{2}/.test(e)) return n; return /[a-z]/.test(e) ? e : e.toLowerCase().replace(/(^|[\s(.\-/])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(SMALLS, (m, w, i) => (i ? m.toLowerCase() : m)); };
+const chinese = n => (n?.match(CJK) || []).join('').replace(/^（|（$/g, '') || null;
+
 export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(), style = {}) {
   const chunks = new Map(), grid = new Grid(16), records = [];
   for (const b of data.buildings) {
@@ -131,7 +136,7 @@ export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(
     const survey = land.heights?.[b.id], own = style[b.id] || {}, base = survey ? survey[0] : g[Math.floor(g.length * 0.2)];
     const top = own.top ?? (survey ? Math.max(survey[1], g[g.length >> 1] + 2.5) : g[g.length >> 1] + b.h);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of outer) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-    const rec = { id: b.id, name: own.name || b.name || land.names?.[b.id], rings, base, top, surveyed: !!survey, foot: b.mh ? base + b.mh : Math.min(base, g[0]) - 1, raised: !!b.mh, box: [x0, z0, x1, z1], src: b, own };
+    const full = own.name || b.name || land.names?.[b.id], rec = { id: b.id, name: english(full), zh: chinese(full), rings, base, top, surveyed: !!survey, foot: b.mh ? base + b.mh : Math.min(base, g[0]) - 1, raised: !!b.mh, box: [x0, z0, x1, z1], src: b, own };
     records.push(rec); grid.add(rec, x0, z0, x1, z1);
   }
   for (const rec of records) {

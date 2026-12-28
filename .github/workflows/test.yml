@@ -12,3 +12,4 @@ jobs:
       - run: pip install pyproj playwright && playwright install --with-deps chromium
       - run: python tests/test_bake.py
       - run: python tests/walk.py
+      - run: python tests/routes.py

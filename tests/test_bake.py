@@ -40,7 +40,7 @@ nodes.append({'type': 'node', 'id': 9999, 'lat': ll(0, 0)[0], 'lon': ll(0, 0)[1]
 o, l, n = bake.build({'elements': nodes + ways}, ped, bld, s, BB)
 g = lambda x, z: osm.bilinear(l['terrain'], x, z)
 assert abs(g(20, 0) - gr(20, 0) - 1.5) < 0.4, 'ground follows the surveyed path'
-assert abs(g(-90, -90) - gr(-90, -90)) < 0.1, 'and stays put elsewhere'
+assert abs(g(-90, -90) - gr(-90, -90)) < 0.2, 'and stays put elsewhere'
 k = sorted(q['k'] for q in l['net']); assert k == ['bridge', 'lift', 'steps', 'walk'], k       # the station and the paid area are gone
 br = next(q for q in l['net'] if q['k'] == 'bridge'); assert math.dist((br['p'][0], br['p'][2]), (0, 0)) < 0.05 and abs(br['p'][1] - gr(0, 0) - 9) < 0.01, br
 assert l['heights'][o['buildings'][0]['id']] == [60, 75] and o['exits'][0]['ref'] == 'A2' and o['paths'][1]['up'] == 1

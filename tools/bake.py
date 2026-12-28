@@ -189,20 +189,19 @@ def drop_deep(segs, grid, depth=18):
         return False
     return [s for s in keep if s['k'] != 'lift' or (near(s['p'][0]) and near(s['p'][-1]))]
 
-def fit_ground(t, segs, reach=22.0, most=6.0, deck=3.0):
-    """Bend the 5 m terrain (good to about 5 m) onto the surveyed footpaths. Only paths on the ground count, and where two lie
-    above each other only the lower one."""
-    g = lambda x, z: osm.bilinear(t, x, z); pts = []
+def fit_ground(t, segs, reach=22.0, most=45.0, deck=3.0):
+    """Bend the 5 m terrain onto the surveyed footpaths. The model is good to about 5 m, and worse where it took a roof, a
+    podium or a tree crown for the ground: an open-air path is never under the ground, so there the path wins at any depth.
+    Where paths lie above each other the lowest one counts. Stairs only ever pull the ground down."""
+    g = lambda x, z: osm.bilinear(t, x, z); cell = {}
     for s in segs:
-        if s['ft'] not in ON_GROUND or s['loc'] != OUTDOOR: continue
+        if s['k'] not in ('walk', 'steps', 'ramp') or s['loc'] != OUTDOOR: continue
         for a, b in zip(s['p'], s['p'][1:]):
-            n = max(1, int(math.dist(a[:2], b[:2]) / 4))
-            for i in range(n + 1): u = i / n; pts.append([a[k] + (b[k] - a[k]) * u for k in range(3)])
-    cell = {}
-    for x, z, y in pts:
-        d = y - g(x, z)
-        if d > deck or d < -most: continue
-        k = (int(x // 5), int(z // 5)); cell[k] = min(cell.get(k, 99), d)
+            n = max(1, int(math.dist(a[:2], b[:2]) / 2))
+            for i in range(n + 1):
+                u = i / n; x, z, y = (a[k] + (b[k] - a[k]) * u for k in range(3)); d = y - g(x, z)
+                if d > (deck if s['k'] == 'walk' else 0) or d < -most: continue
+                k = (int(x // 5), int(z // 5)); cell[k] = min(cell.get(k, 99), d)
     if not cell: return 0
     r = int(reach // 5) + 1; new = []
     for j in range(t['nz']):
@@ -214,10 +213,28 @@ def fit_ground(t, segs, reach=22.0, most=6.0, deck=3.0):
                     if d is None: continue
                     q = math.hypot((a + .5) * 5 - x, (b + .5) * 5 - z)
                     if q > reach: continue
-                    w = 1 / (q * q + 4); sw += w; sd += w * d; close = min(close, q)
+                    w = 1 / (q ** 3 + 4); sw += w; sd += w * d; close = min(close, q)
             f = max(0.0, 1 - max(0.0, close - 6) / (reach - 6)) if sw else 0.0
             new.append(t['h'][j * t['nx'] + i] + (sd / sw * f if sw else 0.0))
     t['h'] = new; return len(cell)
+
+
+def smooth(t, segs, rounds=4):
+    """Calm the ground away from the footpaths: between them the model still carries crowns, cars and roof edges."""
+    nx, nz = t['nx'], t['nz']; hold = set()
+    for s in segs:
+        if s['loc'] != OUTDOOR or s['k'] not in ('walk', 'steps', 'ramp'): continue
+        for a, b in zip(s['p'], s['p'][1:]):
+            n = max(1, int(math.dist(a[:2], b[:2]) / 2))
+            for i in range(n + 1):
+                x, z = (a[k] + (b[k] - a[k]) * i / n for k in (0, 1)); ci, cj = (x - t['x0']) / t['dx'], (z - t['z0']) / t['dz']
+                hold.update((int(ci) + p, int(cj) + q) for p in (0, 1) for q in (0, 1))
+    for _ in range(rounds):
+        h = t['h']; new = h[:]
+        for j in range(1, nz - 1):
+            for i in range(1, nx - 1):
+                if (i, j) not in hold: k = j * nx + i; new[k] = (h[k] * 2 + h[k - 1] + h[k + 1] + h[k - nx] + h[k + nx]) / 6
+        t['h'] = new
 
 
 # ---- roof heights --------------------------------------------------------------------------------------------------
@@ -278,7 +295,7 @@ def build(raw, ped, bld, sample, bbox):
     osm_out = {'v': 2, 'name': 'hku', 'center': o['center'], 'bbox': o['bbox'], 'licence': 'ODbL 1.0', 'credit': '© OpenStreetMap contributors',
                'buildings': o['buildings'], 'paths': o['paths'], 'areas': o['areas'], 'trees': o['trees'], 'props': o['props'], 'parts': o['parts'], 'exits': exits, 'doors': doors}
     t = terrain(proj, bbox, sample); segs = network(ped, proj, bbox)
-    n = fit_ground(t, segs); segs = drop_deep(segs, lambda x, z: osm.bilinear(t, x, z))
+    n = [fit_ground(t, segs) for _ in range(3)][0]; smooth(t, segs); segs = drop_deep(segs, lambda x, z: osm.bilinear(t, x, z))
     h, names = heights(o['buildings'], bld, proj); t['h'] = [round(v, 1) for v in t['h']]
     land = {'v': 2, 'credit': 'Lands Department, HKSAR Government, via DATA.GOV.HK', 'datum': 'metres above Hong Kong Principal Datum', 'terrain': t,
             'net': [{'k': s['k'], **({'in': 1} if s['loc'] == INDOOR else {}), **({'cov': 1} if s['cov'] else {}), **({'dir': s['dir']} if s['dir'] and s['k'] == 'escalator' else {}),

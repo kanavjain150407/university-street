@@ -40,6 +40,7 @@ async function start() {
   if (!practice) try { [data, land] = await Promise.all([get('data/hku.osm.json'), get('data/hku.landsd.json')]); } catch (e) { if (e.status !== 404) throw e; practice = true; }
   if (practice) { [data, land] = await Promise.all([get('data/practice.osm.json'), get('data/practice.landsd.json')]); $('practice').hidden = false; }
   await bar(0.25, 'Shaping the hill');
+  if (!practice) for (const w of FIX.EXTRA_WALKS) land.net.push({ k: 'walk', in: 1, n: w.n, p: [...w.p] });
   // put sea level at the middle of the map: every height in the data moves by the same amount
   const T = land.terrain, zero = T.h[(T.nz >> 1) * T.nx + (T.nx >> 1)]; T.h = T.h.map(v => v - zero); for (const s of land.net) for (let i = 1; i < s.p.length; i += 3) s.p[i] -= zero; for (const k in land.heights) land.heights[k] = land.heights[k].map(v => v - zero);
   const field = makeHeightField(T), terrainAt = field.heightAt; data.buildings = data.buildings.filter(b => !FIX.REMOVE.has(b.id));
@@ -49,7 +50,7 @@ async function start() {
 
   // which building is a spot inside, at that height? (walkways need it before the buildings are drawn)
   const pre = new Grid(16), roof = {}; for (const b of data.buildings) { const rings = b.rings.map(toPts), xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]), h = land.heights?.[b.id], y = h ? h[1] : terrainAt(xs[0], zs[0]) + b.h; roof[b.id] = y; if (!b.mh) pre.add({ id: b.id, rings, top: y }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)); }
-  const ways = buildWalkways(land.net, terrainAt, (x, z, y) => pre.at(x, z).find(b => y < b.top - 1.5 && inside(b.rings, x, z))?.id || null, FIX.WALKWAYS); scene.add(ways.group);
+  const ways = buildWalkways(land.net, terrainAt, (x, z, y) => pre.at(x, z).find(b => y < b.top - 1.5 && inside(b.rings, x, z))?.id || null, FIX.WALKWAYS, practice ? [] : FIX.EXTRA_LIFTS.map(l => ({ ...l, stops: l.stops.map(y => y - zero) }))); scene.add(ways.group);
   await bar(0.45, 'Putting up the buildings');
   const buildings = buildBuildings(data, land, terrainAt, ways.openingsIn, new Set(), FIX.BUILDINGS); scene.add(buildings.group);
   await bar(0.6, 'Painting the ground');
@@ -63,12 +64,15 @@ async function start() {
   const world = { field, terrainAt, ways, grid: buildings.grid, trunks: trees.trunks, water: ground.water }, player = createPlayer({ camera, dom: canvas, world, look: { ...defaultLook(), top: 0, topStyle: 1, bottom: 3, extra: 2 }, settings }); scene.add(player.rig);
 
   // ---- station exits, and where you begin
-  const exits = data.exits || []; for (const e of exits) { const near = ways.pieces.filter(P => Math.hypot(P.a[0] - e.p[0], P.a[2] - e.p[1]) < 12).map(P => P.a[1]); e.y = near.length ? (e.ref === CONFIG.start.exit ? Math.max(...near) : Math.min(...near)) : terrainAt(...e.p); const m = label(`HKU ${e.ref}`, 0.42, { color: '#ffffff', glow: 1 }); m.position.set(e.p[0], e.y + 2.6, e.p[1]); m.userData.face = true; scene.add(m); e.sign = m; }
+  // An exit is a point on the map. Stand it on the walkway beside it: the start on the highest one, the others at street level.
+  const exits = (data.exits || []).filter(e => e.ref && e.ref !== 'C'); for (const e of exits) { const high = e.ref === CONFIG.start.exit; let best = null; for (const P of ways.pieces) { if (P.kind === 'tunnel') continue; const d = Math.hypot(P.a[0] - e.p[0], P.a[2] - e.p[1]); if (d > 24) continue; const v = high ? P.a[1] * 1.2 - d : -d - Math.abs(P.a[1] - terrainAt(P.a[0], P.a[2])); if (!best || v > best.v) best = { v, P }; }
+    e.y = best ? best.P.a[1] : terrainAt(...e.p); e.at = best ? [best.P.a[0], best.P.a[2]] : e.p; const m = label(`HKU ${e.ref}`, 0.42, { color: '#ffffff', glow: 1 }); m.position.set(e.at[0], e.y + 2.6, e.at[1]); scene.add(m); e.sign = m; }
   function open(x, z, y = null) { // the nearest spot to (x, z) where you can stand
     for (let r = 0; r < 40; r += 0.7) for (let k = 0; k < (r ? 12 : 1); k++) { const px = x + Math.cos(k * Math.PI / 6) * r, pz = z + Math.sin(k * Math.PI / 6) * r; const h = y === null ? terrainAt(px, pz) : y, g = player.groundAt(px, pz, h + 0.4); if (g !== null && Math.abs(g - h) < 1.5 && player.free(px, pz, g)) return [px, pz, g]; } return [x, z, terrainAt(x, z)]; }
-  const from = exits.find(e => e.ref === CONFIG.start.exit) || { p: [0, 0], y: terrainAt(0, 0) }, first = open(...from.p, from.y);
-  function facing() { if (CONFIG.start.facing !== null) return -CONFIG.start.facing * Math.PI / 180; let best = [0, -1]; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let d = 0; for (; d < 40; d += 1) { const x = first[0] - Math.sin(a) * d, z = first[1] - Math.cos(a) * d, g = player.groundAt(x, z, first[2] + 1); if (g === null || Math.abs(g - first[2]) > 1.6 || !player.free(x, z, g)) break; } if (d > best[1]) best = [a, d]; } return best[0]; }
-  player.place(first[0], first[1], first[2], facing());
+  const from = exits.find(e => e.ref === CONFIG.start.exit) || { p: [0, 0], at: [0, 0], y: terrainAt(0, 0) }, first = open(...from.at, from.y);
+  function facing() { if (CONFIG.start.facing !== null) return -CONFIG.start.facing * Math.PI / 180; let best = [0, -1]; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let d = 0; for (; d < 40; d += 1) { const x = first[0] - Math.sin(a) * d, z = first[1] - Math.cos(a) * d, g = player.groundAt(x, z, first[2] + 1); if (g === null || Math.abs(g - first[2]) > 1.6 || !player.free(x, z, g) || (d >= 1 && ways.shafts.some(s => s.doors.some(q => Math.hypot(q.at[0] - x, q.at[1] - z) < 1.3)))) break; } if (d > best[1]) best = [a, d]; } return best[0]; }
+  const ahead = facing(); player.place(first[0], first[1], first[2], ahead); // step out of the lift: a few metres on, so its door is not in your back
+  for (let d = 0.5; d <= 6; d += 0.5) { const x = first[0] - Math.sin(ahead) * d, z = first[1] - Math.cos(ahead) * d, g = player.groundAt(x, z, player.pos.y + 0.2); if (g === null || Math.abs(g - player.pos.y) > 0.6 || !player.free(x, z, g)) break; player.place(x, z, g, ahead); }
 
   // ---- the panels
   let state = 'title', panel = null; const lockable = !MOBILE && canvas.requestPointerLock;
@@ -83,7 +87,7 @@ async function start() {
 
   // ---- lifts
   let lift = null; const liftHere = () => { for (const s of ways.shafts) for (let i = 0; i < s.doors.length; i++) { const d = s.doors[i]; if (Math.abs(d.y - player.pos.y) < 1.2 && Math.hypot(d.at[0] - player.pos.x, d.at[1] - player.pos.z) < 2.1) return { s, i }; } return null; };
-  function openLift() { if (!lift) return; const { s, i } = lift, names = FIX.LIFTS[ways.shafts.indexOf(s)] || [], box = $('stops'); box.replaceChildren(); [...s.doors.keys()].reverse().forEach(k => { const b = document.createElement('button'), d = Math.round(s.doors[k].y - s.doors[i].y); b.textContent = names[k] || nameNear(s.doors[k]) || `Level ${k + 1}`; const n = document.createElement('small'); n.textContent = k === i ? 'You are here' : `${d > 0 ? 'Up' : 'Down'} ${Math.abs(d)} m`; b.append(n); b.disabled = k === i; b.onclick = () => { hide(); fade(() => { const q = s.doors[k], v = [q.x - q.at[0], q.z - q.at[1]], l = Math.hypot(...v), p = open(q.x, q.z, q.y); player.place(...p, l > 0.2 ? Math.atan2(-v[0], -v[1]) : null); }); }; box.append(b); }); show('p-lift'); }
+  function openLift() { if (!lift) return; const { s, i } = lift, names = s.names || FIX.LIFTS[ways.shafts.indexOf(s)] || [], box = $('stops'); box.replaceChildren(); [...s.doors.keys()].reverse().forEach(k => { const b = document.createElement('button'), d = Math.round(s.doors[k].y - s.doors[i].y); b.textContent = names[k] || nameNear(s.doors[k]) || `Level ${k + 1}`; const n = document.createElement('small'); n.textContent = k === i ? 'You are here' : `${d > 0 ? 'Up' : 'Down'} ${Math.abs(d)} m`; b.append(n); b.disabled = k === i; b.onclick = () => { hide(); fade(() => { const q = s.doors[k], v = [q.x - q.at[0], q.z - q.at[1]], l = Math.hypot(...v), p = open(q.x, q.z, q.y); player.place(...p, l > 0.2 ? Math.atan2(-v[0], -v[1]) : null); }); }; box.append(b); }); show('p-lift'); }
   const nameNear = d => ways.grid.at(d.x, d.z).find(P => P.seg.n && Math.abs(P.a[1] - d.y) < 1.5)?.seg.n;
 
   // ---- reports
@@ -119,13 +123,13 @@ async function start() {
   function frame(dt) {
     if (state === 'title') { fly += dt * 0.03; const c = from.p, r = 105, y = from.y; camera.position.set(c[0] + Math.sin(fly) * r, 0, c[1] + Math.cos(fly) * r); camera.position.y = Math.max(terrainAt(camera.position.x, camera.position.z) + 30, y + 42); camera.lookAt(c[0], y + 6, c[1]); player.char.pose({ mode: 'walk', phase: 0, speed: 0, t: fly * 30 }, dt); player.rig.position.copy(player.pos); player.rig.rotation.y = player.yaw; }
     else player.update(dt);
-    env.update(dt, camera.position); trees.update(camera.position, quality().far); signs.update(camera.position); for (const e of exits) e.sign.rotation.y = Math.atan2(camera.position.x - e.p[0], camera.position.z - e.p[1]);
+    env.update(dt, camera.position); trees.update(camera.position, quality().far); signs.update(camera.position); for (const e of exits) e.sign.rotation.y = Math.atan2(camera.position.x - e.at[0], camera.position.z - e.at[1]);
     env.renderShadow(scene, state === 'title' ? new THREE.Vector3(from.p[0], from.y, from.p[1]) : player.pos); renderer.render(scene, camera);
     if (state === 'play' && ++tick % 3 === 0) hud();
   }
   function loop(now) { requestAnimationFrame(loop); if (window.toolkit?.hold) return; const ms = now - last; last = now; frame(Math.min(0.05, ms / 1000));
     if (settings.quality === 'auto' && ms < 250) { slow += ms; if (++frames === 45) { const a = slow / 45, goal = MOBILE ? 30 : 17.5; slow = frames = 0; const was = scale; if (a > goal * 1.12) scale = Math.max(0.55, scale * 0.9); else if (a < goal * 0.75) scale = Math.min(1, scale * 1.06); if (was === 0.55 && a > goal * 1.25 && preset !== 'low') { preset = preset === 'high' ? 'medium' : 'low'; scale = 1; env.setShadowSize(quality().shadow); } if (scale !== was) resize(); } } }
-  window.toolkit = { scene, camera, renderer, player, ways, buildings, env, world, exits, trees, frame, get state() { return state; }, near, hold: Q.has('hold'), go: (x, z, y = null, yaw = null) => player.place(...open(x, z, y), yaw), info: { practice, buildings: buildings.records.length, pieces: ways.pieces.length, lifts: ways.shafts.length, trees: trees.stats.trees } };
+  window.toolkit = { scene, camera, renderer, player, ways, buildings, env, world, exits, trees, frame, get state() { return state; }, near, hold: Q.has('hold'), go: (x, z, y = null, yaw = null) => player.place(...open(x, z, y), yaw), zero, info: { practice, buildings: buildings.records.length, pieces: ways.pieces.length, lifts: ways.shafts.length, trees: trees.stats.trees } };
   await bar(0.95, 'Nearly there'); frame(0.016); await bar(1, practice ? 'Practice hill ready' : 'Ready'); $('play').hidden = false; $('play').focus({ preventScroll: true }); $('loading').classList.add('done'); requestAnimationFrame(loop); if (Q.has('play')) $('play').click();
 }
 start().catch(e => { console.error(e); fail(`Something went wrong while loading: ${e.message}`); });

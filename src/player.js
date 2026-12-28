@@ -24,8 +24,8 @@ export function createPlayer({ camera, dom, world, look, settings }) {
   // the highest surface your feet can reach from height y
   function groundAt(x, z, y) {
     let g = ways.floorAt(x, z, y); st.probe = ways.found.piece;
-    const h = terrainAt(x, z); if (h <= y + STEP && (g === null || h > g) && !ways.holeAt(x, z)) { g = h; st.probe = null; }
-    for (const b of grid.at(x, z)) if (b.top <= y + STEP && (g === null || b.top > g) && inside(b.rings, x, z)) { g = b.top; st.probe = null; }
+    const h = terrainAt(x, z); if (h <= y + (h > y + STEP && ways.pathAt(x, z) ? 1.4 : STEP) && (g === null || h > g) && !ways.holeAt(x, z)) { g = h; st.probe = null; }
+    if (g === null || g < y - STEP) for (const b of grid.at(x, z)) if (b.top <= y + STEP && (g === null || b.top > g) && inside(b.rings, x, z)) { g = b.top; st.probe = null; } // a roof, unless a walkway carries you
     return g;
   }
   // may you be here? Walls stop you, except where a walkway goes through them; so does the hill beside a trench
@@ -34,14 +34,14 @@ export function createPlayer({ camera, dom, world, look, settings }) {
     const way = ways.corridor(x, z, y);
     if (way) return true;
     for (const b of grid.at(x, z)) if (y < b.top - STEP && y + 1.7 > b.foot && inside(b.rings, x, z)) return false;
-    if (terrainAt(x, z) > y + STEP) return false;                        // the hillside itself
+    if (terrainAt(x, z) > y + STEP && !ways.pathAt(x, z)) return false;                        // the hillside itself
     for (const t of world.trunks.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < t[2] + 0.2 && Math.abs(terrainAt(x, z) - y) < 1.5) return false;
     return !world.water(x, z);
   }
   function can(x, z) {
     if (!free(x, z, pos.y)) return false;
     if (!st.ground) return true;
-    const g = groundAt(x, z, pos.y); return g !== null && g > pos.y - DROP; // railings and ledges: you do not walk off them
+    const g = groundAt(x, z, pos.y); return g !== null && g > pos.y - (st.probe && (/steps|escalator|ramp/.test(st.probe.k) || Math.abs(st.probe.a[1] - st.probe.b[1]) > st.probe.L * 0.6) ? 2.6 : DROP); // railings and ledges: you do not walk off them, but you may step down onto a stair
   }
   function step(dx, dz) {
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.18)); dx /= n; dz /= n;

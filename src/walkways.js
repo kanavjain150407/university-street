@@ -15,20 +15,34 @@ import { palette, solidMaterial, tone } from './look.js';
 const WIDTH = { walk: 3, bridge: 3.6, subway: 3.4, steps: 2.6, ramp: 2.2, escalator: 1.5 }, HEAD = 3, CHUNK = 160;
 export const STEP = 0.65;
 
-export function buildWalkways(net, terrainAt, buildingsAt, tune = {}) {
+export function buildWalkways(net, terrainAt, buildingsAt, tune = {}, extraLifts = []) {
   const pieces = [], grid = new Grid(8), lifts = [];
+  // The survey draws stairs from centre line to centre line. Real ones begin at the edge of the floor they leave: give each end a
+  // short landing as wide as that floor, or the first treads lie buried in it.
+  const STAIR = new Set(['steps', 'escalator']), flat = new Grid(8), landings = [], wide = s => (tune[s.n]?.width || WIDTH[s.k] || 3) / 2;
+  for (const s of net) if (!STAIR.has(s.k) && s.k !== 'lift') for (let i = 3; i < s.p.length; i += 3) { const f = { s, a: s.p.slice(i - 3, i), b: s.p.slice(i, i + 3) }; flat.add(f, Math.min(f.a[0], f.b[0]) - 1, Math.min(f.a[2], f.b[2]) - 1, Math.max(f.a[0], f.b[0]) + 1, Math.max(f.a[2], f.b[2]) + 1); }
+  net = net.map(s => {
+    if (!STAIR.has(s.k)) return s; const P = []; for (let i = 0; i < s.p.length; i += 3) P.push(s.p.slice(i, i + 3));
+    for (const end of [0, 1]) {
+      if (end) P.reverse(); const [e, q] = P, dx = q[0] - e[0], dz = q[2] - e[2], L = Math.hypot(dx, dz), rise = Math.abs(q[1] - e[1]); let trim = 0;
+      if (L > 0.5 && rise > 0.3) for (const f of flat.at(e[0], e[2])) { const fx = f.b[0] - f.a[0], fz = f.b[2] - f.a[2], l = Math.hypot(fx, fz) || 1, t = Math.min(1, Math.max(0, ((e[0] - f.a[0]) * fx + (e[2] - f.a[2]) * fz) / l / l)); if (Math.hypot(f.a[0] + fx * t - e[0], f.a[2] + fz * t - e[2]) > 0.8 || Math.abs(f.a[1] + (f.b[1] - f.a[1]) * t - e[1]) > 0.6) continue; const sin = Math.abs(fx * dz - fz * dx) / l / L; trim = Math.max(trim, sin > 0.35 ? wide(f.s) / sin : wide(f.s) * 0.6); }
+      trim = Math.min(trim, L * 0.4, Math.max(0, L - rise / 1.15)); if (trim > 0.15) { const m = [e[0] + dx * trim / L, e[1], e[2] + dz * trim / L]; landings.push({ k: 'walk', n: s.n, in: s.in, cov: s.cov, w: WIDTH[s.k], p: [...e, ...m] }); P[0] = m; }
+      if (end) P.reverse();
+    }
+    return { ...s, p: P.flat() };
+  }).concat(landings);
   // ---- cut into pieces
   net.forEach((s, id) => {
     const pts = []; for (let i = 0; i < s.p.length; i += 3) pts.push([s.p[i], s.p[i + 1], s.p[i + 2]]);
     if (s.k === 'lift') { lifts.push(pts); return; }
-    const own = tune[s.n] || {}, w = own.width || (WIDTH[s.k] || 3) + (s.in && s.k === 'walk' ? 0.2 : 0), lift = (hash(id) - 0.5) * 0.03; // a hair apart, so floors that overlap do not flicker
+    const own = tune[s.n] || {}, w = own.width || s.w || (WIDTH[s.k] || 3) + (s.in && s.k === 'walk' ? 0.2 : 0), lift = (hash(id) - 0.5) * 0.03; // a hair apart, so floors that overlap do not flicker
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < 0.05) continue;
       const n = Math.max(1, Math.round(L / 2)), at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + lift, a[2] + (b[2] - a[2]) * t];
       for (let k = 0; k < n; k++) {
         const p = at(k / n), q = at((k + 1) / n), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], g = terrainAt(m[0], m[2]), d = m[1] - g;
         const host = buildingsAt(m[0], m[2], m[1]);
-        const kind = host ? 'room' : s.in && d < -2 ? 'tunnel' : d < -HEAD - 0.4 ? 'tunnel' : d < -0.45 ? 'cut' : d > 0.45 || s.k === 'steps' || s.k === 'escalator' ? 'deck' : 'ground';
+        const kind = host ? 'room' : s.in && d < -2 ? 'tunnel' : d < -HEAD - 0.4 && s.k !== 'walk' ? 'tunnel' : d < (s.k === 'walk' ? -1 : -0.45) ? 'cut' : d > 0.45 || s.k === 'steps' || s.k === 'escalator' ? 'deck' : 'ground';
         const P = { id, seg: s, k: s.k, a: p, b: q, dx: (q[0] - p[0]) * n / L, dz: (q[2] - p[2]) * n / L, L: L / n, hw: w / 2, kind, host, open: kind === 'cut' || (kind !== 'ground' && kind !== 'deck' && d < 0.12 && d > -HEAD - 0.4), cov: !!s.cov, dir: s.dir || (s.k === 'escalator' ? 1 : 0) };
         pieces.push(P); grid.add(P, Math.min(p[0], q[0]) - w, Math.min(p[2], q[2]) - w, Math.max(p[0], q[0]) + w, Math.max(p[2], q[2]) + w);
       }
@@ -42,15 +56,16 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}) {
   };
   // ---- the questions the player, the camera and the builders ask
   const holeAt = (x, z) => grid.at(x, z).some(P => P.open && on(P, x, z) !== null);
+  const pathAt = (x, z) => grid.at(x, z).some(P => P.kind === 'ground' && on(P, x, z, -0.2) !== null);
   // the highest floor at (x, z) you can stand on when your feet are at y, or null. `found` receives the piece
   const found = { piece: null };
   function floorAt(x, z, y) {
     let best = null; found.piece = null;
-    for (const P of grid.at(x, z)) { if (P.kind === 'ground') continue; const h = on(P, x, z); if (h !== null && h <= y + STEP && (best === null || h > best)) { best = h; found.piece = P; } }
+    for (const P of grid.at(x, z)) { if (P.kind === 'ground') continue; const h = on(P, x, z); if (h !== null && h <= y + (Math.abs(P.b[1] - P.a[1]) > P.L * 0.9 ? 1.4 : STEP) && (best === null || h > best)) { best = h; found.piece = P; } }
     return best;
   }
   // is (x, y, z) in the free space of a walkway? (y: feet)
-  const corridor = (x, z, y, pad = -0.28, up = 1.3) => grid.at(x, z).some(P => { const h = on(P, x, z, pad); return h !== null && y > h - 0.8 && y < h + up; });
+  const corridor = (x, z, y, pad = -0.28, up = 1.3) => grid.at(x, z).some(P => { const h = on(P, x, z, pad); return h !== null && y > h - (P.kind === 'ground' ? 2.2 : Math.abs(P.b[1] - P.a[1]) > P.L * 0.9 ? 1.6 : 0.8) && y < h + (P.kind === 'ground' ? Math.max(up, 2.2) : up); });
   const joins = (P, x, z, y) => grid.at(x, z).some(Q => { if (Q === P) return false; const h = on(Q, x, z, -0.05); return h !== null && Math.abs(h - y) < 0.75; });
 
   // ---- lifts: shafts standing on the same spot become one lift with several stops
@@ -59,6 +74,8 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}) {
   for (const s of shafts) { s.stops.sort((a, b) => a - b); s.doors = s.stops.map(y => { let best = null; // you step out onto the nearest floor at that level
       for (const P of pieces) { if (Math.abs((P.a[1] + P.b[1]) / 2 - y) > 1.6) continue; const t = Math.min(1, Math.max(0, ((s.x - P.a[0]) * P.dx + (s.z - P.a[2]) * P.dz) / P.L)), x = P.a[0] + (P.b[0] - P.a[0]) * t, z = P.a[2] + (P.b[2] - P.a[2]) * t, d = Math.hypot(x - s.x, z - s.z); if (!best || d < best.d) best = { d, x, z, y: P.a[1] + (P.b[1] - P.a[1]) * t }; }
       return best && best.d < 9 ? best : { d: 0, x: s.x, z: s.z, y }; }); }
+
+  for (const l of extraLifts) { const s = { x: l.at[0], z: l.at[1], stops: l.stops, names: l.names }; s.doors = l.stops.map(y => { let best = null; for (const P of pieces) { const h = (P.a[1] + P.b[1]) / 2; if (Math.abs(h - y) > 1.6) continue; const d = Math.hypot(P.a[0] - s.x, P.a[2] - s.z); if (!best || d < best.d) best = { d, x: P.a[0], z: P.a[2], y: P.a[1] }; } return best; }).filter(Boolean); shafts.push(s); }
 
   // ---- meshes
   const chunks = new Map(), mat = solidMaterial(), group = new THREE.Group();
@@ -112,5 +129,5 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}) {
   for (const c of chunks.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(c.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c.C, 3)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(c.G, 1)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.castShadow = true; group.add(m); }
   // openings for the walls of a building: the pieces that touch its outline
   const openingsIn = rec => { const o = []; const [x0, z0, x1, z1] = rec.box; for (const P of pieces) { if (Math.max(P.a[0], P.b[0]) < x0 - 1 || Math.min(P.a[0], P.b[0]) > x1 + 1 || Math.max(P.a[2], P.b[2]) < z0 - 1 || Math.min(P.a[2], P.b[2]) > z1 + 1) continue; if (inside(rec.rings, P.a[0], P.a[2]) !== inside(rec.rings, P.b[0], P.b[2])) o.push({ a: [P.a[0], P.a[2]], b: [P.b[0], P.b[2]], ya: P.a[1], yb: P.b[1], hw: P.hw }); } return o; };
-  return { group, pieces, grid, on, floorAt, found, holeAt, corridor, shafts: shafts.filter(s => s.stops.length > 1), openingsIn };
+  return { group, pieces, grid, on, floorAt, found, holeAt, pathAt, corridor, shafts: shafts.filter(s => s.stops.length > 1), openingsIn };
 }
