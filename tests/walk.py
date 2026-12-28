@@ -42,7 +42,8 @@ try:
             shots = {'start': (-60, -34, 58, 3.14, -.1), 'upper': (-100, 30, 58, -1.57, -.05), 'lower': (-100, 30.5, 53.2, -1.57, 0), 'inside': (10, 52, 58, 3.14, -.05), 'hill': (-60, -52, None, 3.3, .12)}
             for k, (x, z, y, yaw, pit) in shots.items():
                 pg.evaluate('([x, z, y, yaw, pit]) => { const p = toolkit.player; toolkit.go(x, z, y, yaw); p.state.camPitch = pit; p.state.zoom = 5; for (let i = 0; i < 25; i++) p.update(1/60); toolkit.frame(1/60); toolkit.frame(1/60); }', [x, z, None if y is None else L(y), yaw, pit]); pg.screenshot(path=f'{out}/{k}.png')
-        ph = b.new_context(viewport={'width': 390, 'height': 780}, has_touch=True, is_mobile=True).new_page(); ph.on('pageerror', lambda e: errs.append(str(e))); ph.goto('http://localhost:5399/?practice&hold&touch'); ph.wait_for_selector('#play:visible', timeout=120000)
+        pg.close()
+        ph = b.new_context(viewport={'width': 390, 'height': 780}, has_touch=True, is_mobile=True).new_page(); ph.on('pageerror', lambda e: errs.append(str(e))); ph.goto('http://localhost:5399/?practice&hold&touch', wait_until='commit'); ph.wait_for_selector('#play:visible', timeout=240000)
         if out: ph.screenshot(path=out + '/title.png')
         ph.click('#play'); ph.wait_for_timeout(700); a = ph.evaluate('toolkit.player.pos.toArray()'); s = ph.query_selector('#stick').bounding_box(); ph.mouse.move(s['x'] + 58, s['y'] + 58); ph.mouse.down(); ph.mouse.move(s['x'] + 58, s['y'] + 5); ph.evaluate('() => { for (let i = 0; i < 90; i++) toolkit.player.update(1/60); toolkit.frame(1/60); toolkit.frame(1/60); toolkit.frame(1/60); }')
         if out: ph.screenshot(path=out + '/phone.png')

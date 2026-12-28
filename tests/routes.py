@@ -19,7 +19,7 @@ srv = subprocess.Popen([sys.executable, os.path.join(HERE, '..', 'tools', 'serve
 try:
     with sync_playwright() as pw:
         b = pw.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); pg = b.new_page(viewport={'width': 1100, 'height': 680}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto('http://localhost:5397/?hold&play'); pg.wait_for_function('window.toolkit && toolkit.state === "play"', timeout=280000); print(pg.evaluate('toolkit.info'))
+        pg.goto('http://localhost:5397/?hold&play', wait_until='commit'); pg.wait_for_function('window.toolkit && toolkit.state === "play"', timeout=280000); print(pg.evaluate('toolkit.info'))
         s = pg.evaluate('toolkit.player.pos.toArray()'); ok = abs(s[1] + zero - 91) < 1.2; fails += not ok; print('ok  ' if ok else 'FAIL', 'start on University Street level:', round(s[1] + zero, 1), 'm at', [round(v) for v in s])
         r = pg.evaluate(SWEEP); share = 1 - len(r['bad']) / r['n']; ok = share > 0.97; fails += not ok; print('ok  ' if ok else 'FAIL', f"{share:.1%} of {r['n']} campus walkway pieces can be stood on")
         if '-v' in sys.argv:
