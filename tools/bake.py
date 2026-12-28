@@ -315,6 +315,8 @@ def main():
     print('3/4 Roof heights'); bld = layer(BUILDING, 'building', BBOX, a.refetch)
     print('4/4 Terrain'); sample = dtm(BBOX, a.refetch)
     o, l, n = build(raw, ped, bld, sample, BBOX)
+    old = os.path.join(DATA, 'hku.landsd.json')  # outlines added by hand for landmarks are kept
+    if os.path.exists(old): l.update({k: v for k, v in json.load(open(old)).items() if k == 'outlines'})
     write('hku.osm.json', o); write('hku.landsd.json', l)
     count = {}
     for s in l['net']: count[s['k']] = count.get(s['k'], 0) + 1

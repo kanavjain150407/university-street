@@ -15,7 +15,7 @@ const WALLS = { home: ['#d8cdbd', '#cdbfb0', '#dcd6cb', '#c4b6ab', '#cfd0cb', '#
 // Per vertex: position, normal, color, aFac (u along the wall, v above the pad, wall top above the pad, kind),
 // aStyle (floor height, window width, bay width, span of whole bays). kind 0 = roof, 1 to 1.45 = facade (the fraction is
 // the window height: kind - 0.55 of a floor), 2 = plain wall.
-class Batch {
+export class Batch {
   constructor() { this.P = new Floats(); this.N = new Floats(); this.C = new Floats(); this.F = new Floats(); this.S = new Floats(); }
   tri(verts, n, col, fac, style) { for (let i = 0; i < verts.length; i += 3) this.one(verts[i], verts[i + 1], verts[i + 2], n, col, fac, style); }
   quad(a, b, c, d, n, col, fac, style) { this.one(a, b, c, n, col, fac, style); this.one(a, c, d, n, col, fac, style); }
@@ -70,7 +70,7 @@ function walls(B, r, y0, y1, base, top, col, kind, style, open = null) {
       const dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], den = ex * dz - ez * dx; if (Math.abs(den) < 1e-6) continue;
       const t = ((q.a[0] - a[0]) * dz - (q.a[1] - a[1]) * dx) / den, s = ((q.a[0] - a[0]) * ez - (q.a[1] - a[1]) * ex) / den; if (t < -0.02 || t > 1.02 || s < -0.05 || s > 1.05) continue;
       const slant = Math.min(3, Math.hypot(dx, dz) * L / Math.abs(den)), w = q.hw * slant / L, y = q.ya + (q.yb - q.ya) * Math.min(1, Math.max(0, s));
-      if (y > y0 - 1 && y < y1 - 1.5) holes.push([Math.max(0, t - w), Math.min(1, t + w), y - 0.12, Math.min(y + HEAD, y1)]);
+      if (y > y0 - 1 && y < y1 - 1.5) holes.push([Math.max(0, t - w), Math.min(1, t + w), y - 0.12, Math.min(y + (q.head || HEAD), y1)]);
     }
     const put = (t0, t1, lo, hi) => { if (hi - lo < 0.02 || t1 - t0 < 1e-4) return;
       const p = [a[0] + ex * t0, a[1] + ez * t0], q = [a[0] + ex * t1, a[1] + ez * t1], u0 = L * t0 - o, u1 = L * t1 - o;
@@ -127,7 +127,7 @@ const CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g, SMALLS = /\b(Of|The|A
 const english = n => { if (!n) return n; const e = n.replace(CJK, ' ').replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').trim(); if (!/[A-Za-z]{2}/.test(e)) return n; return /[a-z]/.test(e) ? e : e.toLowerCase().replace(/(^|[\s(.\-/])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(SMALLS, (m, w, i) => (i ? m.toLowerCase() : m)); };
 const chinese = n => (n?.match(CJK) || []).join('').replace(/^（|（$/g, '') || null;
 
-export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(), style = {}) {
+export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(), style = {}, material = buildingMaterial()) {
   const chunks = new Map(), grid = new Grid(16), records = [];
   for (const b of data.buildings) {
     const rings = b.rings.map(toPts), outer = rings[0], g = [];
@@ -156,13 +156,13 @@ export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(
     else cap(B, rec.rings, rec.top, rgb(palette.roof));
     if (rec.raised) cap(B, rec.rings, rec.foot, wall.map(c => c * 0.7), -1);
   }
-  const material = buildingMaterial(), group = new THREE.Group(); for (const B of chunks.values()) group.add(B.mesh(material));
+  const group = new THREE.Group(); for (const B of chunks.values()) group.add(B.mesh(material));
   return { group, grid, records, byId: new Map(records.map(r => [r.id, r])), material };
 }
 
 // The ONE material for every extruded building. Restyle the facade here (window shapes, bands, glass) or add more
 // window types keyed on an extra attribute; keep it a single shared material.
-function buildingMaterial() {
+export function buildingMaterial() {
   return new THREE.ShaderMaterial({
     vertexColors: true,
     uniforms: { ...U, uTrim: { value: new THREE.Color(palette.trim) }, uBase: { value: new THREE.Color(palette.base) }, uGlass: { value: new THREE.Color(palette.glass) } },
@@ -186,7 +186,7 @@ ${FOG}${GLASS}
           // the wall itself: grain, and brick courses on reddish walls, both only up close
           float gr = texture2D(uNoise, vec2(u, v) * 0.7).a, gr2 = texture2D(uNoise, vec2(u * 3.1, v * 3.1)).r;
           col *= 0.95 + 0.1 * gr * detail + 0.05 * (gr2 - 0.5) * detail;
-          float brick = smoothstep(0.15, 0.2, vCol.r - vCol.b);
+          float brick = smoothstep(0.15, 0.2, vCol.r - vCol.b) * step(kind, 2.5);
           vec2 bp = vec2(u + mod(floor(v / 0.075), 2.0) * 0.105, v);
           vec2 bf = abs(fract(bp / vec2(0.21, 0.075)) - 0.5) * vec2(0.21, 0.075), bfw = fwidth(bp);
           float mortar = 1.0 - (1.0 - smoothstep(0.1 - bfw.x, 0.1, bf.x)) * (1.0 - smoothstep(0.0325 - bfw.y, 0.0325, bf.y));
@@ -194,7 +194,11 @@ ${FOG}${GLASS}
           // rain streaks and patches on render and concrete
           float streak = texture2D(uNoise, vec2(u * 0.06, v * 0.006)).a * 0.6 + texture2D(uNoise, vec2(u * 0.23, v * 0.014)).g * 0.4;
           col *= 1.0 - 0.12 * smoothstep(0.5, 0.78, streak) * (1.0 - 0.6 * brick) - 0.06 * (texture2D(uNoise, vec2(u, v) * 0.03).r - 0.5);
-          col = mix(col, uBase, 1.0 - smoothstep(0.55 - fw, 0.55 + fw, v)); // base course
+          if (kind > 2.5) { // dressed stone in courses: V-shaped joints, long blocks laid in bond
+            float row = floor(v / 0.45), jy = abs(fract(v / 0.45) - 0.5) * 0.45, x = u + mod(row, 2.0) * 0.6, jx = abs(fract(x / 1.2) - 0.5) * 1.2;
+            float jh = smoothstep(0.225 - 0.028 - fw, 0.225 - 0.012, jy), jv = smoothstep(0.6 - 0.016 - fw, 0.6 - 0.006, jx);
+            col *= 0.96 + 0.08 * hash11(row * 3.1 + floor(x / 1.2) * 7.7); col *= 1.0 - (0.42 * jh + 0.12 * jv) * (1.0 - smoothstep(0.06, 0.25, fw));
+          } else col = mix(col, uBase, step(top, 98.0) * (1.0 - smoothstep(0.55 - fw, 0.55 + fw, v))); // base course
           if (kind < 1.5) {
             col = mix(col, uTrim, smoothstep(top - 0.5 - fw, top - 0.5 + fw, v)); // cornice band
             float fh = vStyle.x, ww = vStyle.y, bay = vStyle.z, span = vStyle.w;

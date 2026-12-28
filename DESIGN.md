@@ -33,3 +33,13 @@ Fact cards with sources, photo spots, "find these five", lore. Kept in the brows
 
 ## Budgets
 60 fps on a laptop, a usable 30 fps on a mid-range phone. Not measured on real devices yet.
+
+## Hand-built landmarks
+
+`src/landmarks/` holds the places that are modelled by hand instead of extruded from the map.
+
+- `kit.js`: walls with real window openings, columns, balustrades, turned shapes. Measures are the building's own: u along the front, v into it, y up from its ground floor.
+- `mainbuilding.js`: the Main Building. Outline and levels come from the Lands Department survey (`outlines` in `data/hku.landsd.json`); the rest was modelled by eye from openly licensed photos on Wikimedia Commons. No photo is shipped. The courtyards are modelled but cannot be entered yet.
+- `street.js`: University Street, along the line given in `STREET` (`src/overrides.js`). Fronts and notice boards in the covered passages are generic, not a record of what is really there.
+
+Google Maps and Street View are not a source. Google's terms do not allow building 3D models from them.

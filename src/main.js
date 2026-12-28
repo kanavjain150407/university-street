@@ -4,7 +4,10 @@ import { CONFIG } from './config.js';
 import * as FIX from './overrides.js';
 import { makeHeightField, buildTerrain } from './terrain.js';
 import { buildWalkways } from './walkways.js';
-import { buildBuildings } from './buildings.js';
+import { buildBuildings, buildingMaterial } from './buildings.js';
+import { buildPlants } from './plants.js';
+import { buildStreet } from './landmarks/street.js';
+import * as mainBuilding from './landmarks/mainbuilding.js';
 import { paintGround } from './ground.js';
 import { buildTrees } from './trees.js';
 import { buildSigns } from './signs.js';
@@ -43,6 +46,10 @@ async function start() {
   if (!practice) for (const w of FIX.EXTRA_WALKS) land.net.push({ k: 'walk', in: 1, n: w.n, p: [...w.p] });
   // put sea level at the middle of the map: every height in the data moves by the same amount
   const T = land.terrain, zero = T.h[(T.nz >> 1) * T.nx + (T.nx >> 1)]; T.h = T.h.map(v => v - zero); for (const s of land.net) for (let i = 1; i < s.p.length; i += 3) s.p[i] -= zero; for (const k in land.heights) land.heights[k] = land.heights[k].map(v => v - zero);
+  for (const b of data.buildings) if (land.outlines?.[b.id]) b.rings = land.outlines[b.id]; // surveyed outlines, where the map's is off
+  const MARKS = practice ? {} : { r2424275: mainBuilding }, pads = Object.values(MARKS).map(m => m.pad).filter(Boolean);
+  for (const p of pads) for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.dx - p.o[0], z = T.z0 + j * T.dz - p.o[1], u = x * p.u[0] + z * p.u[1], v = -x * p.u[1] + z * p.u[0]; if (u > p.box[0] && u < p.box[1] && v > p.box[2] && v < p.box[3]) T.h[j * T.nx + i] = p.y - zero; }
+  if (!practice) for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.dx, z = T.z0 + j * T.dz, S = FIX.STREET, y = S.y - zero - 0.35; if (T.h[j * T.nx + i] > y && T.h[j * T.nx + i] < y + 2.5 && S.line.slice(1).some((b, k) => { const a = S.line[k], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); return Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z) < 8.2; })) T.h[j * T.nx + i] = y; } // the street's floor lies clear of the ground
   const field = makeHeightField(T), terrainAt = field.heightAt; data.buildings = data.buildings.filter(b => !FIX.REMOVE.has(b.id));
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.1, 9000);
@@ -50,13 +57,16 @@ async function start() {
 
   // which building is a spot inside, at that height? (walkways need it before the buildings are drawn)
   const pre = new Grid(16), roof = {}; for (const b of data.buildings) { const rings = b.rings.map(toPts), xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]), h = land.heights?.[b.id], y = h ? h[1] : terrainAt(xs[0], zs[0]) + b.h; roof[b.id] = y; if (!b.mh) pre.add({ id: b.id, rings, top: y }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)); }
-  const ways = buildWalkways(land.net, terrainAt, (x, z, y) => pre.at(x, z).find(b => y < b.top - 1.5 && inside(b.rings, x, z))?.id || null, FIX.WALKWAYS, practice ? [] : FIX.EXTRA_LIFTS.map(l => ({ ...l, stops: l.stops.map(y => y - zero) }))); scene.add(ways.group);
+  const ways = buildWalkways(land.net, terrainAt, (x, z, y) => pre.at(x, z).find(b => y < b.top - 1.5 && inside(b.rings, x, z))?.id || null, FIX.WALKWAYS, practice ? [] : FIX.EXTRA_LIFTS.map(l => ({ ...l, stops: l.stops.map(y => y - zero) })), practice ? null : { ...FIX.STREET, y: FIX.STREET.y - zero }); scene.add(ways.group);
   await bar(0.45, 'Putting up the buildings');
-  const buildings = buildBuildings(data, land, terrainAt, ways.openingsIn, new Set(), FIX.BUILDINGS); scene.add(buildings.group);
+  const facade = buildingMaterial(), buildings = buildBuildings(data, land, terrainAt, ways.openingsIn, new Set(Object.keys(MARKS)), FIX.BUILDINGS, facade); scene.add(buildings.group);
+  const palms = [], shrubs = [], solid = (id, s) => { const r = s.rings[0], xs = r.map(p => p[0]), zs = r.map(p => p[1]); buildings.grid.add({ id, rings: s.rings, base: s.y0, foot: s.y0, top: s.y1, small: true }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)); }; for (const id in MARKS) { const m = MARKS[id].build(zero, facade); scene.add(m.group); palms.push(...m.palms); shrubs.push(...m.shrubs); for (const s of m.solids) solid(id + ' part', s); }
+  if (!practice) { const s = buildStreet(FIX.STREET, ways, terrainAt, zero); scene.add(s.group); shrubs.push(...s.shrubs); s.solids.forEach(q => solid('bench', q)); }
   await bar(0.6, 'Painting the ground');
-  const ground = paintGround(data, field, ways, MOBILE ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize)); const hill = buildTerrain(field, ground.tex); scene.add(hill);
+  const ground = paintGround(data, field, ways, pads, MOBILE ? 2048 : Math.min(4096, renderer.capabilities.maxTextureSize), practice ? null : FIX.HEART); const hill = buildTerrain(field, ground.tex, ground.core); scene.add(hill);
   await bar(0.72, 'Planting trees');
   const trees = buildTrees(data, terrainAt, buildings, ground, { nearLod: MOBILE ? 0 : 45, midLod: MOBILE ? 60 : 150, step: MOBILE ? 9 : 7, space: 4.5, clear: (x, z) => !ground.blocked(x, z) && !ways.grid.at(x, z).some(P => ways.on(P, x, z, 1.6) !== null) }); scene.add(trees.group);
+  scene.add(buildPlants(palms, shrubs));
   const signs = buildSigns(buildings, ways, terrainAt); scene.add(signs.group);
   await bar(0.85, 'Letting the haze in');
   const env = createEnv({ renderer, quality }); env.setShadowSize(quality().shadow); scene.add(env.sky, env.rain); env.state.hour = settings.hour; env.state.weather = settings.weather in WEATHER ? settings.weather : 'hazy'; Object.assign(env.state.w, WEATHER[env.state.weather]); env.state.speed = settings.flow ? 1 / 60 : 0;
@@ -73,6 +83,7 @@ async function start() {
   function facing() { if (CONFIG.start.facing !== null) return -CONFIG.start.facing * Math.PI / 180; let best = [0, -1]; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let d = 0; for (; d < 40; d += 1) { const x = first[0] - Math.sin(a) * d, z = first[1] - Math.cos(a) * d, g = player.groundAt(x, z, first[2] + 1); if (g === null || Math.abs(g - first[2]) > 1.6 || !player.free(x, z, g) || (d >= 1 && ways.shafts.some(s => s.doors.some(q => Math.hypot(q.at[0] - x, q.at[1] - z) < 1.3)))) break; } if (d > best[1]) best = [a, d]; } return best[0]; }
   const ahead = facing(); player.place(first[0], first[1], first[2], ahead); // step out of the lift: a few metres on, so its door is not in your back
   for (let d = 0.5; d <= 6; d += 0.5) { const x = first[0] - Math.sin(ahead) * d, z = first[1] - Math.cos(ahead) * d, g = player.groundAt(x, z, player.pos.y + 0.2); if (g === null || Math.abs(g - player.pos.y) > 0.6 || !player.free(x, z, g)) break; player.place(x, z, g, ahead); }
+  if (!practice) player.place(...FIX.START.at, FIX.START.y - zero, -FIX.START.facing * Math.PI / 180);
 
   // ---- the panels
   let state = 'title', panel = null; const lockable = !MOBILE && canvas.requestPointerLock;

@@ -15,6 +15,7 @@ export const palette = {
   // ground
   ground: '#a5a197', slope: '#5c7d45', grass: '#6d9a4a', park: '#64904a', wood: '#4d7340', pitch: '#5f9c55', water: '#4a7a70',
   path: '#bdb6a8', road: '#5d6063', steps: '#b3ac9f', paving: '#b9b2a5',
+  brickPaving: '#b07d62', kerb: '#d6d2c6',
   // walkways
   deck: '#b7b0a3', soffit: '#8f8b83', rail: '#4d5a55', inner: '#dcd7cc', floor: '#94897a', ceiling: '#e8e6df', stair: '#aaa497', canopy: '#c9cfce', lift: '#3f7f73', escalator: '#4a4e52', retain: '#a49d90',
   // trees: humid, dark subtropical greens
@@ -116,8 +117,8 @@ vec3 twoTone(vec3 albedo, vec3 n, float shadow) {
   float lit = smoothstep(-0.04, 0.16, ndl) * shadow;
   float wall = 1.0 - abs(n.y);
   vec3 sun = albedo * uSunTint;
-  vec3 form = albedo * mix(uShadeMul, vec3(0.80, 0.80, 0.86) * length(uShadeMul) / 0.97, 0.55) + albedo * uBounce * wall;
-  vec3 castShade = albedo * uShadeMul + albedo * uBounce * wall * 0.5;
+  vec3 form = albedo * mix(uShadeMul, vec3(0.86, 0.83, 0.82) * length(uShadeMul) / 0.97, 0.7) * (1.0 + 0.09 * n.x + 0.05 * n.z) + albedo * uBounce * wall;
+  vec3 castShade = albedo * mix(uShadeMul, vec3(luma(uShadeMul)) * vec3(1.03, 1.0, 0.97), 0.45) + albedo * uBounce * wall * 0.5;
   vec3 shade = ndl < 0.0 ? form : castShade;
   shade *= min(1.0, 0.62 * luma(sun) / max(luma(shade), 1e-4) + uNight);
   sun *= mix(1.0, mix(0.84, 1.0, clamp(ndl, 0.0, 1.0)), wall);
@@ -193,6 +194,20 @@ vec3 fog(vec3 col, vec3 wp) {
   return mix(col, horizonColor(v / max(d, 1e-3)), f);
 }`;
 
+// Bricks on edge in herringbone, 20 x 10 cm: each its own shade, with sand joints. Fades to its average before it can shimmer.
+export const PAVING = /* glsl */`
+float herringbone(vec2 p, float dist) {
+  const float B = 0.1; vec2 q = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p / B, c = floor(q); float k = mod(c.x - c.y, 4.0), s; vec2 id, f = fract(q);
+  if (k < 2.0) { id = vec2(c.x - k, c.y); f = vec2((f.x + k) * 0.5, f.y); s = 1.0; } else { id = vec2(c.x, c.y - (3.0 - k)) + 77.0; f = vec2((f.y + 3.0 - k) * 0.5, f.x); s = 0.0; }
+  float shade = texture2D(uNoise, id * vec2(0.137, 0.291)).a, near = 1.0 - smoothstep(7.0, 26.0, dist);
+  vec2 e = min(f, 1.0 - f) * vec2(2.0, 1.0); float joint = 1.0 - smoothstep(0.03, 0.09, min(e.x, e.y));
+  return (0.92 + 0.12 * texture2D(uNoise, p * 0.06).r) * mix(0.97, (0.78 + 0.42 * shade) * (1.0 - 0.38 * joint), near);
+}
+float slabs(vec2 p, float dist) { // 40 cm slabs
+  vec2 q = p / 0.4, c = floor(q), f = abs(fract(q) - 0.5); float shade = texture2D(uNoise, c * vec2(0.173, 0.291)).a, near = 1.0 - smoothstep(9.0, 34.0, dist);
+  float joint = smoothstep(0.478, 0.494, max(f.x, f.y)); return (0.9 + 0.2 * texture2D(uNoise, p * 0.05).r) * mix(1.0, (0.9 + 0.2 * shade) * (1.0 - 0.32 * joint), near);
+}`;
+
 // One shared material for anything coloured per vertex (trees, props, landmarks, animals). Instanced meshes with
 // instance colours multiply them in where the vertex attribute aTint says so (default 1 when absent: use opts).
 // opts.tint: a uniform colour multiplier (characters use one material per part). opts.emissive: per-vertex emission
@@ -202,7 +217,7 @@ export function solidMaterial(opts = {}) {
     uniforms: { ...U, uTintColor: { value: new THREE.Color(opts.tint ?? '#ffffff') }, uWind: { value: opts.wind ?? 0 } },
     vertexColors: true,
     side: opts.side ?? THREE.FrontSide,
-    defines: { HAS_TINT_ATTR: opts.tintAttr ? 1 : 0, HAS_GLOW: opts.glow === false ? 0 : 1, LEAF: opts.leaf ? 1 : 0, CONCRETE: opts.concrete ? 1 : 0, GLOSS: opts.gloss ? 1 : 0 },
+    defines: { HAS_TINT_ATTR: opts.tintAttr ? 1 : 0, HAS_GLOW: opts.glow === false ? 0 : 1, LEAF: opts.leaf ? 1 : 0, CONCRETE: opts.concrete ? 1 : 0, GLOSS: opts.gloss ? 1 : 0, PAVED: opts.paved ? 1 : 0 },
     vertexShader: /* glsl */`
       #include <skinning_pars_vertex>
       varying vec3 vCol, vN, vWorld; varying float vGlow, vLeaf;
@@ -249,7 +264,7 @@ export function solidMaterial(opts = {}) {
         vN = normalize(mat3(m) * nrm0);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${opts.paved ? PAVING : ''}
       uniform vec3 uTintColor;
       #if GLOSS
       uniform vec3 uSkyMid;
@@ -288,16 +303,23 @@ export function solidMaterial(opts = {}) {
           alb = mix(alb, alb * vec3(1.05, 1.0, 0.9), smoothstep(0.55, 0.8, stain) * 0.5);
         }
         #endif
+        #if PAVED // floors: a glow of -2 is brick in herringbone, -3 square paving slabs
+        float code = vGlow < -10.0 ? vGlow + 10.0 : vGlow, lit = max(step(2.5, vGlow), step(vGlow, -10.0)); // +3, +4 or 10 less: indoors, under electric light
+        if (code < -1.5) alb *= code < -2.5 ? slabs(vWorld.xz, length(vWorld - cameraPosition)) : herringbone(vWorld.xz, length(vWorld - cameraPosition));
+        #endif
         vec3 c = lightAt(alb, n, vWorld);
+        #if PAVED
+        if (lit > 0.5) c = alb * vec3(1.0, 0.965, 0.9) * (vGlow > 3.5 ? 1.25 : 0.7 + 0.12 * n.y * n.y + 0.1 * abs(n.x));
+        #endif
         #if GLOSS
         { // car paint and glass: the sky mirrored in it, more at a glance, and a glint of the sun. Glass has a glow of -1
-          float glass = step(vGlow, -0.5), on = max(glass, vLeaf); vec3 vd = normalize(vWorld - cameraPosition), r = reflect(vd, n); float fr = pow(1.0 - max(dot(-vd, n), 0.0), 4.0);
+          float glass = step(vGlow, -0.5) * step(-1.5, vGlow), on = max(glass, vLeaf); vec3 vd = normalize(vWorld - cameraPosition), r = reflect(vd, n); float fr = pow(1.0 - max(dot(-vd, n), 0.0), 4.0);
           vec3 sky = mix(vec3(0.1, 0.105, 0.1) * (1.0 - 0.8 * uNight), mix(uHorizon, uSkyMid, smoothstep(0.05, 0.6, r.y)), smoothstep(-0.02, 0.12, r.y));
           c = mix(c, sky, on * mix(0.05 + 0.4 * fr, 0.2 + 0.6 * fr, glass)); c += on * uSunTint * pow(max(dot(r, uSunDir), 0.0), 140.0) * 0.7 * (1.0 - uNight) * (1.0 - 0.7 * uWet);
         }
         #endif
         c = fog(c, vWorld);
-        c += max(vGlow, 0.0) * uNight * vec3(1.0, 0.78, 0.45) * 1.4;
+        c += (vGlow > 2.5 ? 0.0 : max(vGlow, 0.0)) * uNight * vec3(1.0, 0.78, 0.45) * 1.4;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

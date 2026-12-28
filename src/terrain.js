@@ -5,7 +5,7 @@
 // repeats exactly that: bilinear at the four lattice corners, then the triangle the point falls in. So the player,
 // trees and building pads sit on the drawn surface, never floating or sinking.
 import * as THREE from 'three';
-import { U, LIGHT, FOG, palette } from './look.js';
+import { U, LIGHT, FOG, PAVING, palette } from './look.js';
 
 export function makeHeightField(t) {
   const { x0, z0, dx, dz, nx, nz, h } = t;
@@ -29,7 +29,7 @@ export function makeHeightField(t) {
 
 // The terrain mesh, textured with the painted ground canvas (ground.js) in world space, plus an apron out to the
 // horizon so the edge of the data never shows as a cliff against the sky.
-export function buildTerrain(field, groundTex) {
+export function buildTerrain(field, groundTex, core = null) { // core: { tex, rect }, a finer painting of the middle
   const { grid, x0, z0, W, D, sx, sz, cx, cz } = field;
   const pos = [], idx = [];
   for (let j = 0; j <= sz; j++) for (let i = 0; i <= sx; i++) {
@@ -66,7 +66,7 @@ export function buildTerrain(field, groundTex) {
     vertexShader: /* glsl */`
       varying vec3 vWorld, vN;
       void main() { vWorld = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`${LIGHT}${FOG}
+    fragmentShader: /* glsl */`${LIGHT}${FOG}${PAVING}
       uniform sampler2D uMap, uOuter; uniform vec4 uRect, uOuterRect; uniform vec3 uEdge; uniform float uOuterOn;
       varying vec3 vWorld, vN;
       void main() {
@@ -88,6 +88,12 @@ export function buildTerrain(field, groundTex) {
         albedo = mix(albedo, albedo * vec3(1.12, 1.05, 0.78), green * smoothstep(0.55, 0.8, big) * 0.6);   // drier, yellower
         albedo = mix(albedo, albedo * vec3(0.82, 0.92, 0.85), green * smoothstep(0.45, 0.2, big) * 0.6);   // lusher, darker
         albedo *= 1.0 - green * 0.16 * (fine - 0.5) * (1.0 - smoothstep(8.0, 35.0, d));
+        { // brick paving, laid in herringbone, wherever the ground is painted brick red
+          float red = smoothstep(0.2, 0.26, albedo.r - albedo.b);
+          if (red > 0.01) albedo = mix(albedo, albedo * herringbone(vWorld.xz, d), red);
+          float pale = (1.0 - red) * smoothstep(0.36, 0.42, albedo.g) * smoothstep(0.03, 0.05, albedo.r - albedo.b) * (1.0 - smoothstep(0.0, 0.05, albedo.g - albedo.r)); // pale paving: slabs
+          if (pale > 0.01) albedo = mix(albedo, albedo * slabs(vWorld.xz, d), pale);
+        }
         vec3 n = normalize(vN);
         gl_FragColor = vec4(fog(lightAt(albedo, n, vWorld), vWorld), 1.0);
         #include <colorspace_fragment>
@@ -96,6 +102,7 @@ export function buildTerrain(field, groundTex) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.layers.set(1); // receives the sun shadow, never casts it
   const group = new THREE.Group();
+  if (core) { const u = mat.uniforms; u.uOuter.value = groundTex; u.uOuterRect.value.set(x0, z0, W, D); u.uOuterOn.value = 1; u.uMap.value = core.tex; u.uRect.value.set(...core.rect); }
   group.add(mesh); group.userData.outer = (tex, rect) => { mat.uniforms.uOuter.value = tex; mat.uniforms.uOuterRect.value.set(...rect); mat.uniforms.uOuterOn.value = 1; };
   return group;
 }
