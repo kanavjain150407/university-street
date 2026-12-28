@@ -15,7 +15,7 @@ export const WALKS = [
     { b: FPS, name: 'Fung Ping Shan Building', note: 'Once the Chinese library, now the old wing of the University Museum and Art Gallery.' },
     { b: HHY, name: 'Hung Hing Ying Building', note: 'Once the Students’ Union.' },
     { b: MB, name: 'Main Building', note: 'Opened in 1912. The oldest building of the university.' },
-    { at: [180, -80, 95], name: 'Lily Pond', note: 'The statue of Sun Yat-sen sits by the water. It is not modelled yet.' },
+    { at: [71, -70, 85], name: 'Lily Pond', note: 'The statue of Sun Yat-sen sits by the water.' },
     { b: ELIOT, name: 'Eliot Hall', note: 'One of the two old red-brick halls on the slope. May Hall is next to it.' }] },
   { id: 'alumni', name: 'The early years', by: 'HKU Alumni Day campus tour', url: 'https://alumnigiving.hku.hk/alumni-day-event/campus-tour/', stops: [
     { b: MB, name: 'Main Building', note: 'Two courtyards on each side of the great hall, and a clock tower above the porch.' },

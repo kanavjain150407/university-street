@@ -51,3 +51,5 @@ Google Maps and Street View are not a source. Google's terms do not allow buildi
 - `src/walks.js` lists the guided walks, each with the HKU page its stops come from. Add one there.
 - `src/entrances.js` puts a doorway wherever a surveyed walkway goes through a wall, and closed doors at entrances marked on OpenStreetMap. The door design is generic.
 - `EXTRA_LIFTS` and `EXTRA_WALKS` in `src/overrides.js` join parts of campus the survey leaves apart. That the links exist mostly comes from HKU Estates' list of accessible routes; their exact position is a guess until someone checks.
+- `campus.js`: roofs, sunshades, fins, balconies and colours for the other buildings, plus the Yuet Ming fountain, the lily pond and the garden. Modelled by eye while looking at HKU's Virtual Campus Tour. **Do not copy pictures from the tour into this repo**: they are HKU's. `src/tour.js` links to the tour instead ("Real view", V).
+- `LEVEL` and `OPEN` in `src/overrides.js` correct the ground and covers around the fountain and pond.

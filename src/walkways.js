@@ -8,6 +8,7 @@
 //   room    inside a building: floor, walls and ceiling
 // Where the hillside would stick up through a floor, the ground there is taken away (open).
 // Railings and walls are left out wherever another walkway joins, so junctions stay open by themselves.
+import { BRICK } from './overrides.js';
 import * as THREE from 'three';
 import { Grid, inside, hash } from './geom.js';
 import { palette, solidMaterial, tone } from './look.js';
@@ -48,7 +49,7 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}, extraLifts
         const kind = host ? 'room' : s.in && d < -2 ? 'tunnel' : d < -HEAD - 0.4 && s.k !== 'walk' ? 'tunnel' : d < (s.k === 'walk' ? -1 : -0.45) ? 'cut' : d > 0.45 || s.k === 'steps' || s.k === 'escalator' ? 'deck' : 'ground';
         const P = { id, seg: s, k: s.k, a: p, b: q, dx: (q[0] - p[0]) * n / L, dz: (q[2] - p[2]) * n / L, L: L / n, hw: w / 2, kind, host, open: kind === 'cut' || (kind !== 'ground' && kind !== 'deck' && d < 0.12 && d > -HEAD - 0.4), cov: !!s.cov, dir: s.dir || (s.k === 'escalator' ? 1 : 0) };
         if (street && (s.k === 'walk' || s.k === 'bridge') && along(m, P)) { P.street = true; P.hw = street.half; }
-        pieces.push(P); grid.add(P, Math.min(p[0], q[0]) - w, Math.min(p[2], q[2]) - w, Math.max(p[0], q[0]) + w, Math.max(p[2], q[2]) + w);
+        if (s.bare) P.bare = true; pieces.push(P); grid.add(P, Math.min(p[0], q[0]) - w, Math.min(p[2], q[2]) - w, Math.max(p[0], q[0]) + w, Math.max(p[2], q[2]) + w);
       }
     }
   });
@@ -98,14 +99,15 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}, extraLifts
     if (street && (P.k === 'walk' || P.k === 'bridge') && P.kind !== 'tunnel' && Math.abs(P.a[1] - street.y) < 0.6 && Math.abs(P.b[1] - street.y) < 0.6 && off(P.a[0], P.a[2]) < street.half + 0.3 && off(P.b[0], P.b[2]) < street.half + 0.3) return;
     const { a, b, dx, dz, hw, L } = P, sx = -dz, sz = dx, c = out(a[0], a[2]), slope = [-(b[1] - a[1]) / L * dx, 1, -(b[1] - a[1]) / L * dz], sl = Math.hypot(...slope), up = slope.map(v => v / sl);
     const A = (t, s, y = 0) => [a[0] + (b[0] - a[0]) * t + sx * s, a[1] + (b[1] - a[1]) * t + y, a[2] + (b[2] - a[2]) * t + sz * s];
-    const color = P.k === 'steps' ? palette.stair : P.k === 'escalator' ? palette.escalator : P.kind === 'room' ? palette.floor : palette.deck, rise = Math.abs(b[1] - a[1]);
+    const brick = P.k !== 'steps' && P.k !== 'escalator' && street && BRICK.walks.some(q => a[0] > q[0] && a[0] < q[2] && a[2] > q[1] && a[2] < q[3] && a[1] > q[4] - street.y0 && a[1] < q[5] - street.y0);
+    const color = brick ? '#a9705a' : P.k === 'steps' ? palette.stair : P.k === 'escalator' ? palette.escalator : P.kind === 'room' ? palette.floor : palette.deck, rise = Math.abs(b[1] - a[1]);
     if ((P.k === 'steps' || P.k === 'escalator') && rise > 0.12) { // real treads
       const n = Math.max(1, Math.round(rise / 0.165)), dir = Math.sign(b[1] - a[1]);
       for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, y = a[1] + (b[1] - a[1]) * (i + 0.5) / n, f = (t, s, h) => [a[0] + (b[0] - a[0]) * t + sx * s, h, a[2] + (b[2] - a[2]) * t + sz * s], r = rise / n;
         quad(c, f(t0, -hw, y), f(t1, -hw, y), f(t1, hw, y), f(t0, hw, y), [0, 1, 0], color, i % 2 ? 1 : 0.97); const e = dir > 0 ? t0 : t1; quad(c, f(e, -hw, y - r), f(e, hw, y - r), f(e, hw, y), f(e, -hw, y), [-dx * dir, 0, -dz * dir], color, 0.8); }
-    } else quad(c, A(0, -hw), A(1, -hw), A(1, hw), A(0, hw), up, color, 1, P.kind === 'room' || P.kind === 'tunnel' ? -13 : -3);
+    } else quad(c, A(0, -hw), A(1, -hw), A(1, hw), A(0, hw), up, color, 1, P.kind === 'room' || P.kind === 'tunnel' ? (brick ? -12 : -13) : brick ? -2 : -3);
     // round off the ends, so bends have no gaps
-    if (P.k !== 'steps' && P.k !== 'escalator') for (const [p, d] of [[a, -1], [b, 1]]) { const y = p[1] - 0.006, R = []; for (let i = 0; i <= 4; i++) { const w = -Math.PI / 2 + i * Math.PI / 4; R.push([p[0] + dx * d * Math.cos(w) * hw * 0.6 + sx * Math.sin(w) * hw, y, p[2] + dz * d * Math.cos(w) * hw * 0.6 + sz * Math.sin(w) * hw]); } for (let i = 1; i < 4; i++) quad(c, R[0], R[i], R[i + 1], R[i + 1], [0, 1, 0], color, 1, P.kind === 'room' || P.kind === 'tunnel' ? -13 : -3); }
+    if (P.k !== 'steps' && P.k !== 'escalator') for (const [p, d] of [[a, -1], [b, 1]]) { const y = p[1] - 0.006, R = []; for (let i = 0; i <= 4; i++) { const w = -Math.PI / 2 + i * Math.PI / 4; R.push([p[0] + dx * d * Math.cos(w) * hw * 0.6 + sx * Math.sin(w) * hw, y, p[2] + dz * d * Math.cos(w) * hw * 0.6 + sz * Math.sin(w) * hw]); } for (let i = 1; i < 4; i++) quad(c, R[0], R[i], R[i + 1], R[i + 1], [0, 1, 0], color, 1, P.kind === 'room' || P.kind === 'tunnel' ? (brick ? -12 : -13) : brick ? -2 : -3); }
     if (P.kind !== 'cut') { quad(c, A(0, -hw, -0.35), A(1, -hw, -0.35), A(1, hw, -0.35), A(0, hw, -0.35), [0, -1, 0], palette.soffit); for (const s of [-1, 1]) quad(c, A(0, s * hw, -0.35), A(1, s * hw, -0.35), A(1, s * hw), A(0, s * hw), [sx * s, 0, sz * s], palette.soffit, 1.1); }
     const closed = P.kind === 'room' || P.kind === 'tunnel';
     for (const s of [-1, 1]) {
@@ -113,6 +115,7 @@ export function buildWalkways(net, terrainAt, buildingsAt, tune = {}, extraLifts
       const g = terrainAt(m[0], m[2]), n = [-sx * s, 0, -sz * s];
       if (closed) quad(c, A(0, s * hw), A(1, s * hw), A(1, s * hw, HEAD), A(0, s * hw, HEAD), n, palette.inner, 1, 3), quad(c, A(0, s * (hw - 0.02), 0), A(1, s * (hw - 0.02), 0), A(1, s * (hw - 0.02), 0.12), A(0, s * (hw - 0.02), 0.12), n, palette.soffit, 0.7, 3);
       else if (P.kind === 'cut') { const y0 = a[1] - 0.1, h = t => { const q = A(t, s * hw); return [q[0], Math.max(terrainAt(q[0], q[2]) + 0.35, q[1]), q[2]]; }; const p = A(0, s * hw), q = A(1, s * hw); quad(c, [p[0], y0, p[2]], [q[0], Math.min(y0, b[1] - 0.1), q[2]], h(1), h(0), n, palette.retain); quad(c, h(0), h(1), ...[1, 0].map(t => { const e = h(t); return [e[0] + sx * s * 0.25, e[1], e[2] + sz * s * 0.25]; }), [0, 1, 0], palette.retain, 1.1); }
+      else if (P.bare) { /* its balustrade is drawn elsewhere */ }
       else if (m[1] - g > 0.5 || P.k === 'steps' || P.k === 'escalator') { // a railing: top rail, mid rail, posts; escalators get solid sides
         const t = s * (hw - 0.06), solid = P.k === 'escalator';
         const bar = (y0, y1, w) => { for (const e of [-1, 1]) quad(c, A(0, t + e * w, y0), A(1, t + e * w, y0), A(1, t + e * w, y1), A(0, t + e * w, y1), [sx * e, 0, sz * e], palette.rail); quad(c, A(0, t - w, y1), A(1, t - w, y1), A(1, t + w, y1), A(0, t + w, y1), [0, 1, 0], palette.rail, 1.2); };

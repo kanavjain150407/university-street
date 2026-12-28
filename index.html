@@ -44,7 +44,7 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
 <div id="hud" hidden>
   <div id="place" aria-live="polite"></div><div id="cross"></div>
   <canvas id="mini" aria-hidden="true"></canvas><button id="minib" data-open="map" aria-label="Open the map"></button>
-  <div id="tools"><button class="tool" data-open="map"><kbd>M</kbd>Map</button><button class="tool" data-open="guide"><kbd>G</kbd>Guide</button><button class="tool" data-open="report"><kbd>R</kbd>Report</button><button class="tool" data-open="settings"><kbd>O</kbd>Settings</button></div>
+  <div id="tools"><button class="tool" data-open="map"><kbd>M</kbd>Map</button><button class="tool" id="t-real"><kbd>V</kbd>Real view</button><button class="tool" data-open="guide"><kbd>G</kbd>Guide</button><button class="tool" data-open="report"><kbd>R</kbd>Report</button><button class="tool" data-open="settings"><kbd>O</kbd>Settings</button></div>
   <button id="prompt" class="btn" hidden><kbd style="background:#143d3622">E</kbd>Take the lift</button>
   <div id="stick"><div id="knob"></div></div><button id="t-jump" class="btn">Jump</button>
   <div id="guide" hidden><span id="g-count" class="fine"></span><b id="g-name"></b><p id="g-step" role="status"></p><span id="g-left" class="fine"></span><div><button id="g-next" class="btn"><kbd>N</kbd> Next stop</button><button id="g-end" class="btn quiet"><kbd>X</kbd> <span>End</span></button></div></div>
@@ -70,12 +70,13 @@ h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spa
   <label>Weather<select id="s-weather"><option value="hazy">Hazy</option><option value="clear">Clear</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="storm">Typhoon signal</option></select></label>
   <label>Time of day<input id="s-hour" type="range" min="0" max="23.9" step="0.1"></label><label>Let time pass<input id="s-flow" type="checkbox"></label>
   <label>Look speed<input id="s-sens" type="range" min="0.3" max="2.5" step="0.1"></label><label>Invert up and down<input id="s-invert" type="checkbox"></label>
-  <p class="fine" style="margin-top:14px">WASD or arrows walk · Shift runs · Space jumps · mouse looks · wheel zooms · E lift · M map · G guide · R report · T time · K weather</p>
+  <p class="fine" style="margin-top:14px">WASD or arrows walk · Shift runs · Space jumps · mouse looks · wheel zooms · E lift · M map · G guide · V real view · R report · T time · K weather</p>
   <button class="btn" data-close>Done</button> <button class="btn quiet" data-open="credits">Credits</button></div></div>
 <div id="p-credits" class="panel" hidden><div class="sheet" role="dialog" aria-label="Credits"><h2>Credits</h2>
   <p><b data-name></b> is an unofficial fan project, not affiliated with or endorsed by the University of Hong Kong.</p>
   <p><b>Map.</b> Footprints, paths and planting <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>, available under the Open Database Licence. The baked file <a href="data/hku.osm.json">hku.osm.json</a> is under the same licence.</p>
   <p><b>Terrain, walkway levels and roof heights.</b> The Lands Department, Government of the Hong Kong SAR, via <a href="https://data.gov.hk/en/terms-and-conditions" target="_blank" rel="noopener">DATA.GOV.HK</a>, which owns the intellectual property in that data. It has been simplified and fitted to the paths here.</p>
+  <p><b>How buildings look.</b> Colours, roofs and details were modelled by eye while looking at HKU's <a href="https://vtour.teli.hku.hk/" target="_blank" rel="noopener">Virtual Campus Tour</a> and openly licensed photos. No picture from the tour is used here; "Real view" opens the tour itself.</p>
   <p><b>Lifts, entrances and guided walks.</b> Which floors the lifts join and which walks are offered come from pages by HKU Estates Office, the Department of Art History, the HKU Campus Tour, HKU Alumni Day and Heritage Fiesta 2019, each linked in the guide. The wording, positions and lines on the ground are ours, and so are the mistakes.</p>
   <p><b>Code.</b> <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> and the campus toolkit from <a href="https://stanfordsimulator.com" target="_blank" rel="noopener">stanfordsimulator.com</a>, by way of <a href="https://github.com/rspanu27/delft-simulator" target="_blank" rel="noopener">Delft Simulator</a> (all MIT).</p>
   <p><b>Photos.</b> None yet. They arrive with the building interiors, each with its photographer and date.</p><button class="btn" data-close>Close</button></div></div>

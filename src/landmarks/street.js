@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { U } from '../look.js';
 
-const BRICK = '#a9705a', EDGE = '#8d857b', STEEL = '#a6abac', DARK = '#4d565c', WHITE = '#eceeed', TILE = '#9aa4a8', CAP = '#a9b1b5', SOIL = '#4a3a2c', GLASS = '#5f7d7a', WOOD = '#a06f49', INNER = '#e2ddd2', SLAB = '#8f8b83';
+const BRICK = '#a9705a', EDGE = '#8d857b', STEEL = '#dcd8ca', DARK = '#4d565c', WHITE = '#efeade', TILE = '#9aa4a8', CAP = '#a9b1b5', SOIL = '#4a3a2c', GLASS = '#5f7d7a', WOOD = '#a06f49', INNER = '#e2ddd2', SLAB = '#8f8b83';
 const PAVED = -2, PANE = -1, LIT = { glow: 3 }, OUT = 1.15; // planters stand on a ledge this wide beyond the walk
 export const HEAD = 4.0, ROOF = 4.9;
 
@@ -20,7 +20,7 @@ export function buildStreet({ line, y, half }, ways, terrainAt, zero) {
     const world = (u, v) => { const p = K.at(u, v, 0); return [p[0], p[2]]; };
     const band = (t0, t1, h, n, col, k = 1, glow = 0) => K.face([[lo(t0), t0, h], [hi(t0), t0, h], [hi(t1), t1, h], [lo(t1), t1, h]], [0, 0, n], col, k, glow);
     const edge = (t, h0, h1, s, col, k = 1) => K.face([[lo(t), t, h0], [hi(t), t, h0], [hi(t), t, h1], [lo(t), t, h1]], [0, s], col, k);
-    const floor = (a, b, g) => { const t = (t0, t1, col, h, glow) => K.face([[a(t0), t0, h], [b(t0), t0, h], [b(t1), t1, h], [a(t1), t1, h]], [0, 0, 1], col, 1, glow); t(-half + 0.35, half - 0.35, BRICK, 0.025, PAVED - g); for (const s of [-1, 1]) t(s * (half - 0.35), s * wide, EDGE, 0.03, g ? 3 : 0); };
+    const floor = (a, b, g) => { const t = (t0, t1, col, h, glow) => K.face([[a(t0), t0, h], [b(t0), t0, h], [b(t1), t1, h], [a(t1), t1, h]], [0, 0, 1], col, 1, glow); t(-half + 0.35, half - 0.35, BRICK, 0.025, PAVED - g); t(1.55, 1.95, '#c9ba86', 0.032, g ? 3 : 0); for (const s of [-1, 1]) t(s * (half - 0.35), s * wide, EDGE, 0.03, g ? 3 : 0); };
     for (const s of [-1, 1]) { edge(s * wide, -0.5, 0.03, s, SLAB); } band(-wide, wide, -0.5, -1, SLAB);
     // where is it inside a building? walk along and split it there
     const inn = u => { const [x, z] = world(u, 0); return ways.grid.at(x, z).some(P => P.street && P.kind === 'room' && ways.on(P, x, z) !== null); }, runs = [], first = Math.max(lo(-wide), lo(wide)), last = Math.min(hi(-wide), hi(wide));

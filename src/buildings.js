@@ -134,7 +134,7 @@ export function buildBuildings(data, land, heightAt, openingsIn, skip = new Set(
     for (let i = 0; i < outer.length; i++) { const p = outer[i], q = outer[(i + 1) % outer.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)); for (let k = 0; k < n; k++) g.push(heightAt(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n)); }
     g.sort((x, y) => x - y);
     const survey = land.heights?.[b.id], own = style[b.id] || {}, base = survey ? survey[0] : g[Math.floor(g.length * 0.2)];
-    const top = own.top ?? (survey ? Math.max(survey[1], g[g.length >> 1] + 2.5) : g[g.length >> 1] + b.h);
+    const top = own.drop && survey ? survey[1] - own.drop : own.top ?? (survey ? Math.max(survey[1], g[g.length >> 1] + 2.5) : g[g.length >> 1] + b.h);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of outer) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
     const full = own.name || b.name || land.names?.[b.id], rec = { id: b.id, name: english(full), zh: chinese(full), rings, base, top, surveyed: !!survey, foot: b.mh ? base + b.mh : Math.min(base, g[0]) - 1, raised: !!b.mh, box: [x0, z0, x1, z1], src: b, own };
     records.push(rec); grid.add(rec, x0, z0, x1, z1);

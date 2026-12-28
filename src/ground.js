@@ -1,4 +1,5 @@
 // ground.js: the hillside's colours, painted once from the map into one canvas, and quick questions about it.
+import { BRICK } from './overrides.js';
 import * as THREE from 'three';
 import { toPts } from './geom.js';
 import { palette } from './look.js';
@@ -18,7 +19,7 @@ function paint(data, field, walkways, pads, size, view) {
   // steep ground with nothing mapped on it is planted here: cut slopes and hillside, not paving
   const q = 10; for (let j = field.z0 - z0; j < D; j += q) for (let i = field.x0 - x0; i < W; i += q) { if (i < -q || j < -q) continue; const X = x0 + i + q / 2, Z = z0 + j + q / 2, g = Math.hypot(field.heightAt(X + 5, Z) - field.heightAt(X - 5, Z), field.heightAt(X, Z + 5) - field.heightAt(X, Z - 5)) / 10; if (g > 0.33) { x.globalAlpha = Math.min(1, (g - 0.33) * 6); x.fillStyle = palette.slope; x.beginPath(); x.arc((i + q / 2) * k, (j + q / 2) * k, q * 0.8 * k, 0, 7); x.fill(); } } x.globalAlpha = 1;
   const order = { paving: 0, park: 1, grass: 2, wood: 3, pitch: 4, water: 5 }, COL = { paving: palette.paving, park: palette.park, grass: palette.grass, wood: palette.wood, pitch: palette.pitch, water: palette.water };
-  for (const a of data.areas.filter(a => a.k in order).sort((a, b) => order[a.k] - order[b.k])) { fill(x, a, COL[a.k], k); if (a.k === 'water') fill(mk, a, '#00f', 1); else if (a.k === 'paving' || a.k === 'pitch') fill(mk, a, '#f00', 1); }
+  for (const a of data.areas.filter(a => a.k in order).sort((a, b) => order[a.k] - order[b.k])) { fill(x, a, BRICK.areas.includes(a.id) ? palette.brickPaving : COL[a.k], k); if (a.k === 'water') fill(mk, a, '#00f', 1); else if (a.k === 'paving' || a.k === 'pitch') fill(mk, a, '#f00', 1); }
   const flat = data.paths.filter(p => !p.up), roads = flat.filter(p => p.k === 'road'), rest = flat.filter(p => p.k !== 'road');
   for (const p of roads) line(x, toPts(p.p), p.w + 3, palette.path, k);
   for (const p of rest) line(x, toPts(p.p), p.w, p.k === 'steps' ? palette.steps : palette.path, k);
