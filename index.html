@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>University Street</title>
+<meta name="description" content="An unofficial, walkable 3D model of the HKU campus. Fan project, not affiliated with or endorsed by the University of Hong Kong.">
+<meta name="theme-color" content="#143d36">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23143d36'/%3E%3Cpath d='M5 24h7v-5h6v-5h6V9h4' fill='none' stroke='%23f7f3e8' stroke-width='3'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<style>
+:root { --ink: #143d36; --paper: #f7f3e8; --brick: #a4553f; --soft: #143d36cc; --line: #143d3626; font-family: "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif; color: var(--paper); }
+* { box-sizing: border-box; } html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c3c0; overscroll-behavior: none; } [hidden] { display: none !important; }
+canvas { display: block; } #view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: 0; }
+button, select, textarea, input { font: inherit; } button { cursor: pointer; } :focus-visible { outline: 3px solid #ffb400; outline-offset: 2px; }
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: max(28px, env(safe-area-inset-top)) max(6vw, env(safe-area-inset-left)) max(24px, env(safe-area-inset-bottom)); background: linear-gradient(to top, #0f2f2af2 0%, #0f2f2ab3 34%, #0f2f2a00 72%); transition: opacity .5s; }
+#title.gone { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
+h1 { margin: 0; font-size: clamp(42px, 9vw, 104px); line-height: .95; letter-spacing: -.035em; font-weight: 700; } #tagline { margin: 14px 0 26px; font-size: clamp(16px, 2vw, 21px); opacity: .9; }
+#loading { max-width: 420px; } #track { height: 4px; background: #ffffff33; border-radius: 2px; overflow: hidden; } #fill { height: 100%; background: var(--paper); transform: scaleX(0); transform-origin: left; transition: transform .3s; } #stage { margin-top: 9px; font-size: 14px; opacity: .85; } #stage.bad { opacity: 1; font-size: 16px; } #loading.done #track { visibility: hidden; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; min-height: 52px; } .btn { border: 0; border-radius: 10px; padding: 13px 24px; background: var(--paper); color: var(--ink); font-weight: 650; } .btn.quiet { background: #ffffff24; color: var(--paper); } .btn:hover { filter: brightness(1.07); }
+.legal { margin: 26px 0 0; font-size: 13px; line-height: 1.5; opacity: .9; max-width: 76ch; } a { color: inherit; }
+#practice { margin: 0 0 18px; max-width: 60ch; padding: 12px 16px; border-radius: 10px; background: #ffb400; color: #2b2100; font-size: 15px; line-height: 1.45; } #practice code { font-size: 14px; }
+#hud { position: fixed; inset: 0; pointer-events: none; } #hud button { pointer-events: auto; }
+#mini { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); width: 132px; height: 132px; border-radius: 50%; border: 3px solid var(--paper); box-shadow: 0 2px 10px #0004; } #minib { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); width: 132px; height: 132px; border-radius: 50%; background: none; border: 0; }
+#place { position: absolute; left: max(20px, env(safe-area-inset-left)); top: max(18px, env(safe-area-inset-top)); max-width: min(56vw, 520px); font-size: clamp(20px, 2.6vw, 32px); font-weight: 650; letter-spacing: -.015em; line-height: 1.1; text-shadow: 0 1px 8px #0f2f2acc, 0 0 2px #0f2f2a; opacity: 0; transition: opacity .3s; } #place.on { opacity: 1; }
+#cross { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0006; }
+#prompt { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); } #tools { position: absolute; right: max(16px, env(safe-area-inset-right)); top: calc(max(16px, env(safe-area-inset-top)) + 146px); display: grid; gap: 8px; justify-items: end; } .tool { border: 0; border-radius: 9px; padding: 9px 13px; background: var(--soft); color: var(--paper); font-size: 14px; } kbd { font: 700 12px/1 ui-monospace, monospace; padding: 2px 6px; margin-right: 6px; border-radius: 4px; background: #ffffff2b; } .touch kbd { display: none; }
+#legal { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); max-width: 62vw; font-size: 11.5px; line-height: 1.35; padding: 4px 8px; border-radius: 6px; background: #143d3699; pointer-events: auto; }
+#stick, #t-jump { display: none; } .touch #stick { display: block; position: absolute; left: max(24px, env(safe-area-inset-left)); bottom: max(66px, calc(env(safe-area-inset-bottom) + 58px)); width: 116px; height: 116px; border-radius: 50%; background: #143d3655; border: 2px solid #ffffff66; pointer-events: auto; touch-action: none; } #knob { position: absolute; left: 32px; top: 32px; width: 48px; height: 48px; border-radius: 50%; background: var(--paper); } .touch #t-jump { display: block; position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(76px, calc(env(safe-area-inset-bottom) + 66px)); width: 76px; height: 76px; padding: 0; border-radius: 50%; }
+.touch #mini, .touch #minib { width: 96px; height: 96px; } .touch #tools { top: calc(max(16px, env(safe-area-inset-top)) + 108px); }
+#toasts { position: absolute; left: 50%; bottom: 27%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; } #toasts div { padding: 9px 16px; border-radius: 9px; background: var(--soft); font-size: 15px; }
+#fade { position: fixed; inset: 0; background: #0b1f1c; opacity: 0; pointer-events: none; transition: opacity .25s; } #fade.on { opacity: 1; }
+.panel { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b1f1c88; } .sheet { width: min(520px, 100%); max-height: 100%; overflow: auto; padding: 24px; border-radius: 16px; background: var(--paper); color: #1d2b28; } .sheet h2 { margin: 0 0 14px; font-size: 25px; letter-spacing: -.02em; } .sheet p { margin: 0 0 12px; line-height: 1.5; } .sheet .btn { background: var(--ink); color: var(--paper); } .sheet .btn.quiet { background: #143d3618; color: var(--ink); }
+.sheet label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); } select, textarea { border: 1.5px solid #143d3659; border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; } textarea { width: 100%; min-height: 92px; resize: vertical; font-size: 16px; } input[type=range] { width: 170px; accent-color: var(--ink); } input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ink); } .fine { font-size: 13.5px; opacity: .8; overflow-wrap: anywhere; }
+#stops { display: grid; gap: 8px; margin-bottom: 14px; } #stops button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px solid #143d3640; border-radius: 10px; background: #fff; color: inherit; font-weight: 600; text-align: left; } #stops button:disabled { opacity: .55; cursor: default; } #stops small { font-weight: 400; }
+#p-map .sheet { width: min(1100px, 100%); height: 100%; display: flex; flex-direction: column; padding: 16px; } #bigmap { flex: 1; min-height: 0; width: 100%; border-radius: 10px; touch-action: none; cursor: pointer; } #p-map .row { margin-top: 12px; align-items: center; justify-content: space-between; min-height: 0; }
+@media (max-width: 560px) { #legal { max-width: calc(100vw - 24px); font-size: 10.5px; } .sheet { padding: 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the campus"></canvas>
+<div id="hud" hidden>
+  <div id="place" aria-live="polite"></div><div id="cross"></div>
+  <canvas id="mini" aria-hidden="true"></canvas><button id="minib" data-open="map" aria-label="Open the map"></button>
+  <div id="tools"><button class="tool" data-open="map"><kbd>M</kbd>Map</button><button class="tool" data-open="report"><kbd>R</kbd>Report</button><button class="tool" data-open="settings"><kbd>O</kbd>Settings</button></div>
+  <button id="prompt" class="btn" hidden><kbd style="background:#143d3622">E</kbd>Take the lift</button>
+  <div id="stick"><div id="knob"></div></div><button id="t-jump" class="btn">Jump</button>
+  <div id="toasts" role="status"></div>
+  <div id="legal">Unofficial fan project, not affiliated with or endorsed by HKU · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · Lands Department, HKSAR</div>
+</div>
+<div id="title">
+  <p id="practice" hidden><b>This is a made-up practice hill, not HKU.</b> The real campus appears here once its map is baked: run <code>python3 tools/bake.py</code>, then reload.</p>
+  <h1 data-name>University Street</h1><p id="tagline"></p>
+  <div id="loading"><div id="track"><div id="fill"></div></div><div id="stage" role="status">Loading</div></div>
+  <div class="row"><button id="play" class="btn" hidden>Start walking</button><button class="btn quiet" data-open="settings">Settings</button><button class="btn quiet" data-open="credits">Credits</button></div>
+  <p class="legal">Unofficial fan project, not affiliated with or endorsed by HKU. Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Terrain and levels: Lands Department, HKSAR Government.</p>
+</div>
+<div id="p-map" class="panel" hidden><div class="sheet" role="dialog" aria-label="Map"><canvas id="bigmap"></canvas><div class="row"><span class="fine">Click a place to go there. Drag to move, scroll or pinch to zoom.</span><button class="btn" data-close>Close</button></div></div></div>
+<div id="p-lift" class="panel" hidden><div class="sheet" role="dialog" aria-label="Lift"><h2>Which level?</h2><div id="stops"></div><button class="btn quiet" data-close>Stay here</button></div></div>
+<div id="p-report" class="panel" hidden style="place-items:end center"><div class="sheet" role="dialog" aria-label="Report something wrong"><h2>What is wrong here?</h2><p><b id="r-name"></b><br><span id="r-id" class="fine"></span></p><textarea id="r-what" maxlength="400" aria-label="What is wrong" placeholder="The entrance is on the other side"></textarea><p id="r-note" class="fine" style="margin-top:10px" role="status"></p><div class="row" style="margin-top:0"><button id="r-send" class="btn"></button><button class="btn quiet" data-close>Cancel</button><button id="r-all" class="btn quiet" hidden></button></div></div></div>
+<div id="p-settings" class="panel" hidden><div class="sheet" role="dialog" aria-label="Settings"><h2>Settings</h2>
+  <label>Graphics<select id="s-quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  <label>Weather<select id="s-weather"><option value="hazy">Hazy</option><option value="clear">Clear</option><option value="overcast">Overcast</option><option value="rain">Rain</option><option value="storm">Typhoon signal</option></select></label>
+  <label>Time of day<input id="s-hour" type="range" min="0" max="23.9" step="0.1"></label><label>Let time pass<input id="s-flow" type="checkbox"></label>
+  <label>Look speed<input id="s-sens" type="range" min="0.3" max="2.5" step="0.1"></label><label>Invert up and down<input id="s-invert" type="checkbox"></label>
+  <p class="fine" style="margin-top:14px">WASD or arrows walk · Shift runs · Space jumps · mouse looks · wheel zooms · E lift · M map · R report · T time · K weather</p>
+  <button class="btn" data-close>Done</button> <button class="btn quiet" data-open="credits">Credits</button></div></div>
+<div id="p-credits" class="panel" hidden><div class="sheet" role="dialog" aria-label="Credits"><h2>Credits</h2>
+  <p><b data-name></b> is an unofficial fan project, not affiliated with or endorsed by the University of Hong Kong.</p>
+  <p><b>Map.</b> Footprints, paths and planting <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>, available under the Open Database Licence. The baked file <a href="data/hku.osm.json">hku.osm.json</a> is under the same licence.</p>
+  <p><b>Terrain, walkway levels and roof heights.</b> The Lands Department, Government of the Hong Kong SAR, via <a href="https://data.gov.hk/en/terms-and-conditions" target="_blank" rel="noopener">DATA.GOV.HK</a>, which owns the intellectual property in that data. It has been simplified and fitted to the paths here.</p>
+  <p><b>Code.</b> <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> and the campus toolkit from <a href="https://stanfordsimulator.com" target="_blank" rel="noopener">stanfordsimulator.com</a>, by way of <a href="https://github.com/rspanu27/delft-simulator" target="_blank" rel="noopener">Delft Simulator</a> (all MIT).</p>
+  <p><b>Photos.</b> None yet. They arrive with the building interiors, each with its photographer and date.</p><button class="btn" data-close>Close</button></div></div>
+<div id="fade"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
